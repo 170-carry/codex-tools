@@ -2,6 +2,8 @@
 mod codex_catalog;
 #[path = "profile_files/config.rs"]
 mod config;
+#[path = "profile_files/relay_identity.rs"]
+pub(crate) mod relay_identity;
 pub(crate) use codex_catalog::{bound_proxy_key, sync_proxy_catalog};
 pub(crate) use config::current_config_matches_account;
 use config::{
@@ -138,6 +140,7 @@ pub(crate) fn sync_account_profile_in_store_path(
         AccountSourceKind::Chatgpt => build_chatgpt_profile_config(config_template.as_deref()),
         AccountSourceKind::Relay => build_relay_profile_config(
             config_template.as_deref(),
+            &account.id,
             account
                 .api_base_url
                 .as_deref()
@@ -872,6 +875,7 @@ shared_setting = "keep-me"
         .expect("shared config");
         let relay = build_relay_profile_config(
             Some(&shared),
+            "test-account",
             "https://target-relay.invalid/v1",
             "target-relay-model",
         );

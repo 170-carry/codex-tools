@@ -119,10 +119,14 @@ fn account_switch_removes_only_managed_catalog() {
             .parse::<DocumentMut>()
             .unwrap();
         assert!(chatgpt.get("model_catalog_json").is_none());
-        let relay =
-            config::build_relay_profile_config(Some(&raw), "https://relay.invalid/v1", "gpt-6-sol")
-                .parse::<DocumentMut>()
-                .unwrap();
+        let relay = config::build_relay_profile_config(
+            Some(&raw),
+            "test-account",
+            "https://relay.invalid/v1",
+            "gpt-6-sol",
+        )
+        .parse::<DocumentMut>()
+        .unwrap();
         assert!(relay.get("model_catalog_json").is_none());
     }
     let raw = "model_catalog_json = '/custom/catalog.json'\n";

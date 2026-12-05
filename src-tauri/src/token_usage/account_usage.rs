@@ -8,9 +8,8 @@ const TPS_MIN_RESPONSE_MS: i64 = 200;
 const TPS_MAX_RESPONSE_MS: i64 = 10 * 60 * 1000;
 const TPS_MIN_TOTAL_DURATION_MS: i64 = 1000;
 
-/// Per-account usage attributed by the `creator_account_id` that Codex writes
-/// into each rollout's `session_meta`. A session resumed after a switch stays
-/// with the account that created it.
+/// Uses native creator metadata or the API account's original provider identity.
+/// A session resumed after a switch stays with the account that created it.
 #[derive(Debug, Clone, Default, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct CodexAccountTokenUsage {

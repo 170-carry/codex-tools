@@ -28,6 +28,8 @@ use crate::app_paths;
 use crate::utils::now_unix_seconds;
 
 mod account_usage;
+#[cfg(test)]
+mod api_account_tests;
 mod pricing;
 
 use account_usage::{
@@ -1916,12 +1918,7 @@ fn parse_session_metadata_payload(payload: &Value) -> ParsedSessionMetadata {
             .get("parent_thread_id")
             .and_then(Value::as_str)
             .map(str::to_string),
-        creator_account_id: payload
-            .get("creator_account_id")
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|value| !value.is_empty())
-            .map(str::to_string),
+        creator_account_id: crate::profile_files::relay_identity::session_account_id(payload),
     }
 }
 

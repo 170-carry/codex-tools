@@ -23,6 +23,7 @@ pub(super) fn build_chatgpt_profile_config(current_config: Option<&str>) -> Stri
 
 pub(super) fn build_relay_profile_config(
     current_config: Option<&str>,
+    account_id: &str,
     base_url: &str,
     model_name: &str,
 ) -> String {
@@ -30,7 +31,7 @@ pub(super) fn build_relay_profile_config(
     codex_catalog::remove_managed_catalog(&mut document);
     document["openai_base_url"] = value(base_url);
     document["model"] = value(model_name);
-    configure_relay_provider(&mut document, base_url);
+    configure_relay_provider(&mut document, account_id, base_url);
     document["cli_auth_credentials_store"] = value(MANAGED_AUTH_CREDENTIALS_STORE);
     document.to_string()
 }
@@ -76,10 +77,11 @@ pub(super) fn merge_shared_config(
 
 const RELAY_PROVIDER: &str = "codex_tools_relay";
 
-fn configure_relay_provider(document: &mut DocumentMut, base_url: &str) {
+fn configure_relay_provider(document: &mut DocumentMut, account_id: &str, base_url: &str) {
     // Preserve the legacy route for existing OpenAI sessions. New sessions use
     // a provider which explicitly advertises HTTP Responses only.
-    document["model_provider"] = value(RELAY_PROVIDER);
+    let provider_id = relay_identity::provider_id(account_id);
+    document["model_provider"] = value(&provider_id);
     let mut provider = toml_edit::Table::new();
     provider["name"] = value("Codex Tools Relay");
     provider["base_url"] = value(base_url);
@@ -94,11 +96,13 @@ fn configure_relay_provider(document: &mut DocumentMut, base_url: &str) {
         .unwrap_or_default();
     providers.set_dotted(false);
     providers.set_implicit(true);
-    providers.insert(RELAY_PROVIDER, toml_edit::Item::Table(provider));
+    providers.insert(RELAY_PROVIDER, toml_edit::Item::Table(provider.clone()));
+    providers.insert(&provider_id, toml_edit::Item::Table(provider));
     document["model_providers"] = toml_edit::Item::Table(providers);
 }
 
 pub(crate) fn current_config_matches_account(account: &StoredAccount) -> bool {
+    let provider_id = relay_identity::provider_id(&account.id);
     current_codex_config_path()
         .ok()
         .and_then(|path| fs::read_to_string(path).ok())
@@ -118,15 +122,23 @@ pub(crate) fn current_config_matches_account(account: &StoredAccount) -> bool {
                         && config
                             .get("model_provider")
                             .and_then(toml_edit::Item::as_str)
-                            == Some(RELAY_PROVIDER)
-                        && relay_definition_matches(&config, account.api_base_url.as_deref())))
+                            == Some(provider_id.as_str())
+                        && relay_definition_matches(
+                            &config,
+                            &provider_id,
+                            account.api_base_url.as_deref(),
+                        )))
         })
 }
 
-fn relay_definition_matches(config: &DocumentMut, base_url: Option<&str>) -> bool {
+fn relay_definition_matches(
+    config: &DocumentMut,
+    provider_id: &str,
+    base_url: Option<&str>,
+) -> bool {
     let Some(provider) = config
         .get("model_providers")
-        .and_then(|providers| providers.get(RELAY_PROVIDER))
+        .and_then(|providers| providers.get(provider_id))
     else {
         return false;
     };
@@ -149,11 +161,13 @@ mod tests {
     fn relay_uses_http_provider_and_retains_legacy_session_route() {
         let config = build_relay_profile_config(
             Some("[model_providers.user_provider]\nname = \"untouched\"\n"),
+            "test-account",
             "https://relay.invalid/v1",
             "gpt-6-sol",
         );
         let doc = config.parse::<DocumentMut>().unwrap();
-        assert_eq!(doc["model_provider"].as_str(), Some(RELAY_PROVIDER));
+        let provider_id = relay_identity::provider_id("test-account");
+        assert_eq!(doc["model_provider"].as_str(), Some(provider_id.as_str()));
         assert_eq!(
             doc["openai_base_url"].as_str(),
             Some("https://relay.invalid/v1")
@@ -176,6 +190,7 @@ mod tests {
         assert_eq!(chatgpt["model_provider"].as_str(), Some("openai"));
         assert!(chatgpt.get("openai_base_url").is_none());
         assert!(chatgpt["model_providers"].get(RELAY_PROVIDER).is_some());
+        assert!(chatgpt["model_providers"].get(&provider_id).is_some());
         assert_eq!(
             chatgpt["model_providers"]["user_provider"]["name"].as_str(),
             Some("untouched")
@@ -195,9 +210,9 @@ mod provider_regression_tests {
             "model_providers.other.name = \"other\"\n",
             "[model_providers.other]\nname = \"other\"\n",
         ] {
-            let serialized = build_relay_profile_config(Some(original), "https://relay.invalid/v1", "test-model");
+            let serialized = build_relay_profile_config(Some(original), "test-account", "https://relay.invalid/v1", "test-model");
             let parsed = serialized.parse::<DocumentMut>().unwrap();
-            assert!(relay_definition_matches(&parsed, Some("https://relay.invalid/v1")), "{serialized}");
+            assert!(relay_definition_matches(&parsed, &relay_identity::provider_id("test-account"), Some("https://relay.invalid/v1")), "{serialized}");
             if original.contains("other") { assert!(parsed["model_providers"].get("other").is_some()); }
         }
     }
@@ -211,6 +226,7 @@ mod provider_regression_tests {
             let parsed = original.parse::<DocumentMut>().unwrap();
             assert!(!relay_definition_matches(
                 &parsed,
+                RELAY_PROVIDER,
                 Some("https://relay.invalid/v1")
             ));
         }
@@ -220,6 +236,7 @@ mod provider_regression_tests {
     fn returning_to_chatgpt_keeps_definitions_used_by_saved_profiles() {
         let relay = build_relay_profile_config(
             Some("[profiles.work]\nmodel_provider = \"codex_tools_relay\"\n"),
+            "test-account",
             "https://relay.invalid/v1",
             "test-model",
         );
@@ -229,6 +246,7 @@ mod provider_regression_tests {
         assert_eq!(restored["model_provider"].as_str(), Some("openai"));
         assert!(relay_definition_matches(
             &restored,
+            RELAY_PROVIDER,
             Some("https://relay.invalid/v1")
         ));
     }

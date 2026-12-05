@@ -540,6 +540,10 @@ fn scan_rollout_file(
         .map(|provider| provider != target_provider)
         .unwrap_or(true);
     if needs_rewrite {
+        crate::profile_files::relay_identity::preserve_original_provider(
+            payload,
+            &existing_provider,
+        );
         // Codex filters history by this rollout metadata; make every migrated
         // session advertise the active provider instead of the stale custom one.
         payload.insert(

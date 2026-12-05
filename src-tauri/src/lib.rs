@@ -21,6 +21,7 @@ mod cloudflared_service;
 mod command_line;
 mod desktop_project_state;
 mod editor_apps;
+mod github_star;
 mod i18n;
 mod models;
 mod opencode;
@@ -3248,6 +3249,7 @@ pub fn run() {
                 tray::setup_system_tray(app.handle())?;
             }
             start_periodic_usage_refresh_loop(app.handle().clone());
+            github_star::start();
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
