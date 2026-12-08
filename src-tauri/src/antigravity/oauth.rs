@@ -91,6 +91,10 @@ fn auth_url(redirect_uri: &str, state: &str, verifier: &str) -> String {
 
 pub async fn prepare() -> Result<(PendingLogin, String), String> {
     super::client_secret::candidates().await?;
+    prepare_callback().await
+}
+
+async fn prepare_callback() -> Result<(PendingLogin, String), String> {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .map_err(|e| e.to_string())?;
@@ -283,7 +287,7 @@ mod tests {
     }
     #[tokio::test]
     async fn local_callback_rejects_other_sessions_and_cancel_releases_port() {
-        let (mut pending, _) = prepare().await.unwrap();
+        let (mut pending, _) = prepare_callback().await.unwrap();
         let client = reqwest::Client::builder().no_proxy().build().unwrap();
         let response = client
             .get(&pending.redirect_uri)
