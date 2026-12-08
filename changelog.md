@@ -4,7 +4,7 @@
 
 - v3.3.0
 
-增加 Antigravity 多账号管理
+增加了 Google Antigravity 账号切换
 
 - v3.2.3
 

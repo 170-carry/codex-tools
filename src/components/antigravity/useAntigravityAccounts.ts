@@ -6,12 +6,13 @@ export function useAntigravityAccounts(refreshKey: number) {
   const [data, setData] = useState<AntigravityAccounts>({ accounts: [] });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const inFlight = useRef(false);
   const mounted = useRef(false);
   const load = useCallback(async (force = true) => {
     if (inFlight.current) return;
     inFlight.current = true;
-    setBusy(true);
+    setRefreshing(true);
     try {
       const cached = await invoke<AntigravityAccounts>("antigravity_list_accounts");
       if (mounted.current) setData(cached);
@@ -21,7 +22,7 @@ export function useAntigravityAccounts(refreshKey: number) {
       if (mounted.current) setError(String(e));
     } finally {
       inFlight.current = false;
-      if (mounted.current) setBusy(false);
+      if (mounted.current) setRefreshing(false);
     }
   }, []);
   useEffect(() => {
@@ -38,5 +39,5 @@ export function useAntigravityAccounts(refreshKey: number) {
       document.removeEventListener("visibilitychange", refresh);
     };
   }, [load, refreshKey]);
-  return { data, setData, error, setError, busy, setBusy, load };
+  return { data, setData, error, setError, busy, setBusy, refreshing, load };
 }

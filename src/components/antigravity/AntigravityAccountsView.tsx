@@ -20,7 +20,7 @@ export function AntigravityAccountsView({ refreshKey }: { refreshKey: number }) 
   const { locale } = useI18n();
   const at = antigravityText(locale);
   const ct = claudeText(locale);
-  const { data, setData, error, setError, busy, setBusy, load } = useAntigravityAccounts(refreshKey);
+  const { data, setData, error, setError, busy, setBusy, refreshing, load } = useAntigravityAccounts(refreshKey);
   const [query, setQuery] = useState("");
   const [adding, setAdding] = useState(false);
   const [deleting, setDeleting] = useState<AntigravityAccount | null>(null);
@@ -53,13 +53,13 @@ export function AntigravityAccountsView({ refreshKey }: { refreshKey: number }) 
   };
   const accounts = data.accounts.filter(a => `${a.label} ${a.email}`.toLowerCase().includes(query.toLowerCase()));
   return <PageFrame kind="list" className="accountsPage antigravityAccountsView">
-    <AccountsWorkspace busy={busy} summary={<AccountOverview label={ct("Account overview")} metrics={[
+    <AccountsWorkspace busy={busy || refreshing} summary={<AccountOverview label={ct("Account overview")} metrics={[
       { label: ct("Accounts"), value: data.accounts.length },
       { label: ct("In use"), value: data.accounts.filter(verifiedCurrentAccount).length },
     ]} />}>
     <section className="accountListPanel">
       <header className="accountToolbar"><SearchField className="accountSearch" data-antigravity-search value={query} onValueChange={setQuery} aria-label={at("Search Antigravity accounts")} placeholder={ct("Search accounts / email")} />
-        <div className="accountToolbarActions"><button type="button" className="ghost" disabled={busy} onClick={() => void load()}>{busy ? ct("Refreshing…") : ct("Refresh all")}</button><button className="primary" type="button" disabled={busy} onClick={() => setAdding(true)}>＋ {ct("Add account")}</button></div>
+        <div className="accountToolbarActions"><button type="button" className="ghost" disabled={refreshing} onClick={() => void load()}>{refreshing ? ct("Refreshing…") : ct("Refresh all")}</button><button className="primary" type="button" disabled={busy} onClick={() => setAdding(true)}>＋ {ct("Add account")}</button></div>
       </header>
       {error && <p role="alert" className="uiFormMessage isError">{error}</p>}
       {notice && <p role="status" className="uiInlineNotice">{notice}</p>}
