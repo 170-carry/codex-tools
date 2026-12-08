@@ -3,6 +3,7 @@ import {
   ProviderSwitch,
   type AccountProvider,
 } from "../workspace/ProviderSwitch";
+import { providerNames } from "../workspace/accountProviders";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { MouseEvent } from "react";
 import { preloadWorkspaceView } from "../workspace/viewModules";
@@ -93,7 +94,7 @@ export function ClassicTopBar({
     { id: "settings", label: copy.bottomDock.settings },
   ];
   const navItems =
-    provider === "claude"
+    provider !== "codex"
       ? allNavItems.filter(
           (item) => item.id === "accounts" || item.id === "settings",
         )
@@ -156,7 +157,7 @@ export function ClassicTopBar({
       </aside>
       <header className="appToolbar">
         <div className="toolbarHeading">
-          <span>{activeTab === "settings" ? "Codex Tools" : provider === "codex" ? "Codex" : "Claude"}</span>
+          <span>{activeTab === "settings" ? "Codex Tools" : providerNames[provider]}</span>
           <h2>{navItems.find((item) => item.id === activeTab)?.label}</h2>
         </div>
         <div

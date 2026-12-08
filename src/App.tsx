@@ -17,10 +17,15 @@ import { LocalProjectRecoveryView } from "./components/LocalProjectDialogs";
 import { AnalyticsView, ProxyView, SettingsView } from "./components/workspace/viewModules";
 
 const ClaudeAccountsView = lazy(() => import("./components/claude/ClaudeAccountsView").then((m) => ({ default: m.ClaudeAccountsView })));
+const AntigravityAccountsView = lazy(() => import("./components/antigravity/AntigravityAccountsView").then((m) => ({ default: m.AntigravityAccountsView })));
 
 function AppWorkspace() {
-  const [provider, setProvider] = useState<AccountProvider>(() => localStorage.getItem("codex-tools.account-provider") === "claude" ? "claude" : "codex");
+  const [provider, setProvider] = useState<AccountProvider>(() => {
+    const saved = localStorage.getItem("codex-tools.account-provider");
+    return saved === "claude" || saved === "antigravity" ? saved : "codex";
+  });
   const [claudeRefreshKey, setClaudeRefreshKey] = useState(0);
+  const [antigravityRefreshKey, setAntigravityRefreshKey] = useState(0);
   const [activeTab, setActiveTab] = useState<AppTab>("accounts");
   const selectTab = useCallback((tab: AppTab) => {
     // Keep the current page visible while a lazy view is loading.
@@ -30,7 +35,7 @@ function AppWorkspace() {
     document.querySelector<HTMLInputElement>("[data-account-search]")?.focus();
   }, []);
   const { themeMode, toggleTheme } = useThemeMode();
-  const c = useCodexController(activeTab);
+  const c = useCodexController(activeTab, provider === "codex");
   useAppNavigation(activeTab, selectTab, c, openAccountSearch, provider === "codex");
   const isMacos = /Macintosh|Mac OS X/i.test(navigator.userAgent);
   const quotaOnboardingPlatform = /Windows/i.test(navigator.userAgent)
@@ -57,6 +62,7 @@ function AppWorkspace() {
     selectTab("accounts");
   };
   const refresh = () => {
+    if (provider === "antigravity") { setAntigravityRefreshKey((key) => key + 1); return; }
     if (provider === "claude") { setClaudeRefreshKey((key) => key + 1); return; }
     if (activeTab === "analytics") {
       void c.refreshCostAnalytics(false);
@@ -84,7 +90,7 @@ function AppWorkspace() {
             onToggleTheme={toggleTheme}
             onRefresh={refresh}
             refreshing={
-              provider === "claude" ? false : activeTab === "analytics"
+              provider !== "codex" ? false : activeTab === "analytics"
                 ? c.costAnalyticsLoading
                 : c.refreshing || c.refreshingTokenUsage
             }
@@ -104,7 +110,7 @@ function AppWorkspace() {
               }
             >
               {activeTab === "accounts" ? (
-                provider === "claude" ? <ClaudeAccountsView refreshKey={claudeRefreshKey} /> : <AccountsView c={c} />
+                provider === "antigravity" ? <AntigravityAccountsView refreshKey={antigravityRefreshKey} /> : provider === "claude" ? <ClaudeAccountsView refreshKey={claudeRefreshKey} /> : <AccountsView c={c} />
               ) : activeTab === "analytics" ? (
                 <AnalyticsView c={c} />
               ) : activeTab === "proxy" ? (

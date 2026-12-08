@@ -221,6 +221,7 @@ function buildRemoteProxyFallback(
 
 export function useCodexController(
   activeTab: "accounts" | "analytics" | "proxy" | "settings",
+  codexActive = true,
 ) {
   const { copy, locale } = useI18n();
   const loadedLocaleRef = useRef(locale);
@@ -346,6 +347,7 @@ export function useCodexController(
   const [switchLocalProjects] = useState(createLocalProjectSwitchFlow);
   const [recoverLocalProjects] = useState(createLocalProjectRecoveryFlow);
   const [initializeBackground] = useState(createDeferredInitialization);
+  const [initializeCodexUsage] = useState(createDeferredInitialization);
   const { pending: localProjectMergeRequest, request: requestLocalProjectMerge, answer: answerLocalProjectMerge } = useConfirmation<LocalProjectMergeRequest>();
   const { pending: localProjectRecoveryConfirmation, request: requestLocalProjectRecovery, answer: answerLocalProjectRecovery } = useConfirmation<boolean>();
   useEffect(() => {
@@ -1364,8 +1366,6 @@ export function useCodexController(
       loadApiProxyKeys,
       loadApiProxyStatus,
       loadCloudflaredStatus,
-      () => refreshUsage(true, true, true, "startup"),
-      () => refreshTokenUsage(true),
       () => checkForAppUpdate(true),
     ]);
   }, [
@@ -1377,9 +1377,14 @@ export function useCodexController(
     loadApiProxySupportedModels,
     loadApiProxyStatus,
     loadCloudflaredStatus,
-    refreshTokenUsage,
-    refreshUsage,
   ]);
+
+  useEffect(() => {
+    void initializeCodexUsage({ settingsLoaded: settingsLoaded && codexActive, recoveryRequired }, [
+      () => refreshUsage(true, true, true, "startup"),
+      () => refreshTokenUsage(true),
+    ]);
+  }, [codexActive, initializeCodexUsage, settingsLoaded, recoveryRequired, refreshTokenUsage, refreshUsage]);
 
   useEffect(() => {
     if (!mainWindowVisible) {

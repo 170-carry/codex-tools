@@ -1,5 +1,6 @@
 import { trayPreviews } from "./trayPreviews";
 import { createClaudeMockBackend } from "./claudeMockBackend";
+import { createAntigravityMockBackend } from "./antigravityMockBackend";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { accounts as fixtures, analytics, tokenUsage, now } from "./fixtures";
 import {
@@ -42,6 +43,7 @@ export function installPreviewBackend() {
     preserveLocalProjects: params.get("preserve") !== "0",
   };
   const claudeCommand = createClaudeMockBackend();
+  const antigravityCommand = createAntigravityMockBackend();
   const commands: string[] = [];
   const calls: { command: string; payload: unknown }[] = [];
   const proxyStatus = params.get("proxy") === "bound"
@@ -64,6 +66,8 @@ export function installPreviewBackend() {
       const claudeResult = claudeCommand(command, payload);
       if (claudeResult !== undefined) return claudeResult;
       calls.push({ command, payload: structuredClone(payload) });
+      const antigravityResult = antigravityCommand(command, payload);
+      if (antigravityResult !== undefined) return antigravityResult;
       if (command === "recover_local_project_switch") {
         await new Promise((resolve) => setTimeout(resolve, 200));
         if (params.get("recoveryError") === "externalChange") throw new Error("PROJECT_SHARING_EXTERNAL_CHANGE /synthetic/private-state");

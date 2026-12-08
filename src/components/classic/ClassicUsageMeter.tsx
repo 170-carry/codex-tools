@@ -16,16 +16,21 @@ export function UsageMeter({
   text,
   locale,
   className,
+  valueMode = "used",
+  remainingLabel,
 }: {
   label: string;
-  windowLabel: "5h" | "1w";
+  windowLabel: string;
   window: UsageWindow | null;
   text: UiCopy;
   locale: string;
   className?: string;
+  valueMode?: "used" | "remaining";
+  remainingLabel?: string;
 }) {
   const value = usedPercent(window);
   const remaining = value === null ? null : remainingPercent(window);
+  const displayed = valueMode === "remaining" ? remaining : value;
   const tone =
     remaining !== null && remaining <= 0
       ? "danger"
@@ -40,13 +45,13 @@ export function UsageMeter({
     >
       <div className="usageMeterHead">
         <span>{label}</span>
-        <strong>{percent(value)}</strong>
+        <strong>{percent(displayed)}</strong>
       </div>
       <div className="usageBar" aria-hidden="true">
-        <span style={{ width: value === null ? "0%" : toProgressWidth(value) }} />
+        <span style={{ width: displayed === null ? "0%" : toProgressWidth(displayed) }} />
       </div>
       <div className="usageMeterFoot">
-        <span>{text.remainingSuffix(percent(remaining))}</span>
+        <span>{valueMode === "remaining" && remainingLabel ? remainingLabel : text.remainingSuffix(percent(remaining))}</span>
         <span
           className="usageMeterReset"
           title={
@@ -59,7 +64,7 @@ export function UsageMeter({
         </span>
       </div>
       <span className="visuallyHidden">
-        {label} {percent(value)} {text.remainingSuffix(percent(remaining))}
+        {label} {percent(displayed)} {text.remainingSuffix(percent(remaining))}
       </span>
     </div>
   );

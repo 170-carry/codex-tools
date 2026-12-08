@@ -1,4 +1,5 @@
 mod account_switch;
+mod antigravity;
 #[cfg(target_os = "macos")]
 mod macos_desktop;
 #[cfg(target_os = "macos")]
@@ -3214,6 +3215,7 @@ pub fn run() {
         }))
         .manage(AppState::default())
         .manage(claude::ClaudeState::default())
+        .manage(antigravity::AntigravityState::default())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(
@@ -3285,6 +3287,14 @@ pub fn run() {
             authorization_apps::choose_authorization_app,
             authorization_apps::open_authorization_url,
             claude::claude_list_accounts,
+            antigravity::antigravity_list_accounts,
+            antigravity::antigravity_refresh_quota,
+            antigravity::antigravity_prepare_oauth,
+            antigravity::antigravity_complete_oauth,
+            antigravity::antigravity_cancel_oauth,
+            antigravity::antigravity_import_current,
+            antigravity::antigravity_switch_account,
+            antigravity::antigravity_delete_account,
             claude::claude_import_desktop_account,
             claude::claude_switch_desktop_account,
             claude::claude_prepare_oauth,

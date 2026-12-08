@@ -2,6 +2,10 @@
 
 ### Released
 
+- v3.3.0
+
+增加 Antigravity 多账号管理
+
 - v3.2.3
 
 修复了api 账号无法统计额度的问题 。

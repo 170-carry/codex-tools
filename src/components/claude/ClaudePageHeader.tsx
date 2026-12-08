@@ -1,13 +1,14 @@
 import { claudeText } from "../../i18n/claudeCopy";
 import type { ClaudeAccount } from "./types";
 import { useI18n } from "../../i18n/I18nProvider";
+import { AccountOverview } from "../ui/AccountOverview";
 export function ClaudePageHeader({ accounts }: { accounts: ClaudeAccount[] }) {
   const { locale } = useI18n(); const ct = claudeText(locale);
-  return <div className="accountListLeading"><section className="metaStrip" aria-label={ct("Account overview")}>{[
-    [ct("Accounts"), accounts.length],
-    [ct("In use"), accounts.filter(a => a.isCurrent).length],
-    [ct("Needs attention"), accounts.filter(a => a.sync?.needsAuth).length],
-  ].map(([label, value]) => <article className="metaPill" key={label}><span className="metricCopy"><span>{label}</span><strong>{value}</strong></span></article>)}</section></div>;
+  return <AccountOverview label={ct("Account overview")} metrics={[
+    { label: ct("Accounts"), value: accounts.length },
+    { label: ct("In use"), value: accounts.filter(a => a.isCurrent).length },
+    { label: ct("Needs attention"), value: accounts.filter(a => a.sync?.needsAuth).length },
+  ]} />;
 }
 export function ClaudeEmptyState({ filtered, onAdd }: { filtered: boolean; onAdd: () => void }) {
   const { locale } = useI18n(); const ct = claudeText(locale);

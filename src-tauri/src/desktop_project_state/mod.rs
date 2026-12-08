@@ -6,8 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 mod identity;
 mod merge;
-mod snapshot;
 mod session;
+mod snapshot;
 
 pub use identity::owner_from_auth;
 pub(crate) use session::{plan_session_overwrite, SessionPlan, SessionSnapshot};

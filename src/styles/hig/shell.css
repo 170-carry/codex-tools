@@ -28,6 +28,7 @@
 .higApp .appSidebar .providerSwitch button { width: auto; height: 32px; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 4px; border-radius: 5px; font-size: 11px; font-weight: 550; color: var(--subtle); }
 .higApp .appSidebar .providerSwitch img { width: 18px; height: 18px; }
 .higApp .appSidebar .providerSwitch button.isActive { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px #0000000d; }
+.higApp .appSidebar .providerSwitch button:last-child { grid-column: 1 / -1; }
 .sidebarNavigation { display: flex; flex: 1; flex-direction: column; gap: 4px; margin-top: 24px; }
 .higApp .sidebarItem { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 8px 12px; color: var(--subtle); background: transparent; border: 0; border-radius: 7px; box-shadow: none; font-size: 13px; font-weight: 450; text-align: left; }
 .higApp .sidebarItem:hover { background: var(--surface-hover-bg); color: var(--ink); }

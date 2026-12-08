@@ -1,0 +1,25 @@
+const translations = {
+  "Location unavailable": ["地区不可用", "地域が対象外です", "지원하지 않는 지역", "Регион не поддерживается"],
+  "Account unavailable": ["账号不可用", "アカウントを利用できません", "계정 사용 불가", "Аккаунт недоступен"],
+  "Login required": ["需要登录", "ログインが必要です", "로그인 필요", "Требуется вход"],
+  "Login unverified": ["登录未验证", "ログイン未確認", "로그인 미확인", "Вход не подтверждён"],
+  "More models": ["更多模型", "その他のモデル", "모델 더 보기", "Другие модели"],
+  "Remaining": ["剩余", "残り", "남음", "Осталось"],
+  "Quota unavailable": ["额度获取失败", "割り当てを取得できません", "할당량 확인 실패", "Квота недоступна"],
+  "Refresh failed · cached": ["刷新失败 · 缓存额度", "更新失敗 · キャッシュ", "업데이트 실패 · 캐시", "Сбой обновления · кэш"],
+  "Label (optional)": ["备注（可选）", "ラベル（任意）", "이름 (선택)", "Название (необязательно)"],
+  "Add Antigravity account": ["添加 Antigravity 账号", "Antigravity アカウントを追加", "Antigravity 계정 추가", "Добавить аккаунт Antigravity"],
+  "Search Antigravity accounts": ["搜索 Antigravity 账号", "Antigravity アカウントを検索", "Antigravity 계정 검색", "Поиск аккаунтов Antigravity"],
+  "Authorize with Google": ["通过 Google 授权", "Google で認証", "Google로 인증", "Авторизация через Google"],
+  "Waiting for Google authorization…": ["等待 Google 授权…", "Google の認証を待っています…", "Google 인증 대기 중…", "Ожидание авторизации Google…"],
+  "Open authorization": ["打开授权页面", "認証ページを開く", "인증 페이지 열기", "Открыть авторизацию"],
+  "Copy authorization link": ["复制授权链接", "認証リンクをコピー", "인증 링크 복사", "Копировать ссылку"],
+  "Copied": ["已复制", "コピーしました", "복사됨", "Скопировано"],
+  "Antigravity restarted with the selected account.": ["已切换账号并重启 Antigravity。", "選択したアカウントで Antigravity を再起動しました。", "선택한 계정으로 Antigravity를 다시 시작했습니다.", "Antigravity перезапущен с выбранным аккаунтом."],
+  "Add your first Antigravity account": ["添加第一个 Antigravity 账号", "最初の Antigravity アカウントを追加", "첫 Antigravity 계정 추가", "Добавьте первый аккаунт Antigravity"],
+} as const;
+
+export function antigravityText(locale: string) {
+  const index = ["zh-CN", "ja-JP", "ko-KR", "ru-RU"].indexOf(locale);
+  return (key: keyof typeof translations): string => index < 0 ? key : translations[key][index];
+}

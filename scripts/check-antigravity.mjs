@@ -1,0 +1,111 @@
+import assert from "node:assert/strict";
+import { mkdir, writeFile } from "node:fs/promises";
+import { pathToFileURL } from "node:url";
+
+const { chromium } = await import(process.env.CODEX_TOOLS_PLAYWRIGHT_MODULE ? pathToFileURL(process.env.CODEX_TOOLS_PLAYWRIGHT_MODULE).href : "playwright");
+const output = process.env.CODEX_TOOLS_UI_OUTPUT_DIR ?? "/tmp/codex-tools-antigravity";
+await mkdir(output, { recursive: true });
+const browser = await chromium.launch({ headless: true, executablePath: process.env.CODEX_TOOLS_CHROME_PATH ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" });
+const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+const errors = [];
+const checks = [];
+page.on("pageerror", error => errors.push(error.message));
+const check = (label, value) => { assert.ok(value, label); checks.push(label); console.log(`✓ ${label}`); };
+const open = () => page.goto(process.env.CODEX_TOOLS_UI_BASE_URL ?? "http://127.0.0.1:5199/tests/ui/preview.html");
+const rows = page.locator(".antigravityAccountRow");
+
+try {
+  await open();
+  await page.locator(".classicAccountsWorkspace").waitFor();
+  check("Antigravity is not initialized on the Codex page", await page.evaluate(() => !window.__previewCommands.some(c => c.startsWith("antigravity_"))));
+  await page.getByRole("button", { name: "Antigravity", exact: true }).click();
+  await rows.nth(1).waitFor();
+  check("Antigravity loads its saved accounts", await rows.count() === 2);
+  check("Per-account model quotas show remaining percentages and reset times", await rows.first().getByText("72%", { exact: true }).count() === 1 && await rows.first().locator(".usageMeter").count() === 2 && (await rows.first().innerText()).includes("重置"));
+  check("Gemini tab excludes GPT and Claude quotas from mixed cached data", await page.locator(".antigravityQuotaGroup").count() === 2 && !/Claude|GPT|63%|18%/.test(await page.locator(".antigravityAccountsView").innerText()));
+  check("Exhausted quota is shown as zero", await rows.nth(1).getByText("0%", { exact: true }).count() === 1);
+  check("Repeated explanatory copy is absent", !((await page.locator(".antigravityAccountsView").innerText()).includes("自动续期")));
+  check("Codex-only navigation is hidden", await page.locator(".sidebarNavigation button").count() === 2);
+  await page.evaluate(() => { window.__previewCommands.length = 0; });
+  await page.locator(".appToolbar .topActions button").last().click();
+  await page.waitForFunction(() => window.__previewCommands.includes("antigravity_refresh_quota"));
+  check("Gemini refresh only requests Gemini account quotas", await page.evaluate(() => !window.__previewCommands.some(c => c === "refresh_all_usage" || c === "get_codex_token_usage" || c.startsWith("claude_"))));
+  await rows.filter({ hasText: "Work" }).getByRole("button", { name: "切换", exact: true }).click();
+  await page.locator(".antigravityAccountRow.isCurrent").filter({ hasText: "Work" }).waitFor();
+  check("One-click switching updates current account", await page.getByRole("status").filter({ hasText: "已切换账号" }).count() === 1);
+
+  await page.getByRole("button", { name: "＋ 添加账号", exact: true }).click();
+  await page.getByRole("button", { name: "通过 Google 授权", exact: true }).last().click();
+  await page.getByRole("button", { name: "等待 Google 授权…", exact: true }).waitFor();
+  await page.getByRole("button", { name: "取消", exact: true }).click();
+  await page.getByRole("dialog").waitFor({ state: "detached" });
+  await page.waitForFunction(() => window.__previewCommands.includes("antigravity_cancel_oauth"));
+  check("Cancelling authorization closes the pending session", await rows.count() === 2);
+
+  await page.getByRole("button", { name: "＋ 添加账号", exact: true }).click();
+  await page.getByRole("button", { name: "通过 Google 授权", exact: true }).last().click();
+  await page.getByRole("button", { name: "等待 Google 授权…", exact: true }).waitFor();
+  await page.evaluate(() => window.__completeAntigravityOAuth());
+  await rows.nth(2).waitFor();
+  await page.getByRole("dialog").waitFor({ state: "detached" });
+  check("OAuth callback automatically saves and closes the dialog", await page.getByRole("dialog").count() === 0);
+
+  await page.getByRole("button", { name: "＋ 添加账号", exact: true }).click();
+  await page.getByRole("button", { name: "导入桌面 App 登录", exact: true }).first().click();
+  await page.getByRole("button", { name: "导入桌面 App 登录", exact: true }).last().click();
+  await rows.nth(3).waitFor();
+  check("Importing the desktop login selects the imported account", await page.locator(".antigravityAccountRow.isCurrent").innerText().then(t => t.includes("Imported")));
+  await rows.filter({ hasText: "Authorized" }).getByRole("button", { name: "Authorized · 更多操作", exact: true }).click();
+  await page.getByRole("menuitem", { name: "删除", exact: true }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "删除", exact: true }).click();
+  await page.getByRole("alertdialog").waitFor({ state: "detached" });
+  check("Removing a saved account leaves the current login selected", await rows.count() === 3 && await page.locator(".antigravityAccountRow.isCurrent").innerText().then(t => t.includes("Imported")));
+
+  await page.screenshot({ path: `${output}/accounts-wide.png`, animations: "disabled" });
+  await page.setViewportSize({ width: 640, height: 820 });
+  check("Narrow account page has no horizontal overflow", await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  await page.screenshot({ path: `${output}/accounts-narrow.png`, animations: "disabled" });
+  await page.getByRole("button", { name: "＋ 添加账号", exact: true }).click();
+  await page.screenshot({ path: `${output}/authorization-narrow.png`, animations: "disabled" });
+  await page.getByRole("button", { name: "取消", exact: true }).click();
+
+  await page.getByRole("button", { name: "Claude", exact: true }).click();
+  await page.locator(".claudeAccountsView").waitFor();
+  check("Claude accounts remain available", await page.getByText("Claude 示例账号", { exact: true }).count() === 1);
+  await page.evaluate(() => { window.__previewCommands.length = 0; });
+  await page.locator(".appToolbar .topActions button").last().click();
+  await page.waitForFunction(() => window.__previewCommands.includes("claude_refresh_accounts"));
+  check("Claude refresh only requests Claude account quotas", await page.evaluate(() => !window.__previewCommands.some(c => c === "refresh_all_usage" || c === "get_codex_token_usage" || c.startsWith("antigravity_"))));
+  await page.getByRole("button", { name: "Codex", exact: true }).click();
+  await page.locator(".classicAccountsWorkspace").waitFor();
+  check("Codex navigation is restored", await page.locator(".sidebarNavigation button").count() === 4);
+  await page.getByRole("button", { name: "Antigravity", exact: true }).click();
+  await page.reload();
+  await rows.nth(1).waitFor();
+  check("Selected provider persists after reload", await page.getByRole("button", { name: "Antigravity", exact: true }).getAttribute("aria-pressed") === "true");
+  await page.waitForFunction(() => window.__previewCommands.includes("get_app_settings") && window.__previewCommands.includes("antigravity_refresh_quota"));
+  check("Starting on Gemini does not refresh Codex quotas", await page.evaluate(() => !window.__previewCommands.some(c => c === "refresh_all_usage" || c === "get_codex_token_usage")));
+  await page.getByRole("button", { name: "Codex", exact: true }).click();
+  await page.waitForFunction(() => window.__previewCommands.includes("refresh_all_usage"));
+  check("Codex quotas initialize when its tab is selected", await page.evaluate(() => window.__previewCommands.includes("get_codex_token_usage")));
+  await page.evaluate(() => localStorage.setItem("codex-tools.account-provider", "antigravity"));
+  const base = process.env.CODEX_TOOLS_UI_BASE_URL ?? "http://127.0.0.1:5199/tests/ui/preview.html";
+  await page.goto(`${base}?antigravity=models`);
+  await rows.nth(1).waitFor();
+  check("Model aliases are deduplicated", await rows.first().getByText("Gemini 3.5 Flash Lite", { exact: true }).count() === 1);
+  check("Additional models are collapsed with a bounded row height", await rows.first().locator(".usageMeter:visible").count() === 2 && (await rows.first().boundingBox()).height < 220);
+  await page.screenshot({ path: `${output}/models-collapsed.png`, animations: "disabled" });
+  await rows.first().locator("summary").click();
+  check("All unique models remain available on expansion", await rows.first().locator(".usageMeter:visible").count() === 5);
+  await page.goto(`${base}?antigravity=restricted`);
+  await rows.nth(1).waitFor();
+  check("Ineligible accounts are not marked in use and do not display full quota", await rows.locator(".usageMeter").count() === 0 && await rows.filter({ hasText: "地区不可用" }).count() === 2 && await page.locator(".antigravityAccountRow.isCurrent").count() === 0);
+  await rows.first().getByRole("button", { name: "切换", exact: true }).click();
+  await page.getByRole("alert").filter({ hasText: "地区不可用" }).waitFor();
+  check("Failed native authorization cannot produce a switch success notice", await page.getByRole("status").filter({ hasText: "已切换账号" }).count() === 0);
+  await page.screenshot({ path: `${output}/restricted-account.png`, animations: "disabled" });
+  check("No browser runtime errors", errors.length === 0);
+  await writeFile(`${output}/checks.json`, JSON.stringify({ checks, errors }, null, 2));
+} finally {
+  await browser.close();
+}

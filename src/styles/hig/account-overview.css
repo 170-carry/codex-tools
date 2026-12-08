@@ -20,7 +20,7 @@
 .higApp .accountTokenUsageItem b { font-size: 12px; font-weight: 550; }
 .higApp .accountStatsCell { background: transparent; }
 .higApp .accountStat + .accountStat { border-left-color: var(--line); }
-.higApp .accountRow .accountNameButton { font-weight: 550; }
+.higApp .accountRow :is(.accountNameButton, .accountName) { font-weight: 550; }
 @media (max-width: 780px) {
   .higApp .accountsSummary .metaStrip { gap: 4px 16px; }
   .higApp .accountTokenUsageItems { gap: 8px 16px; }

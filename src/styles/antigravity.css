@@ -1,0 +1,22 @@
+.higApp .uiAccountRow.antigravityAccountRow { grid-template-columns: minmax(180px, 1fr) minmax(0, 2fr) 112px; grid-template-areas: "identity quota actions"; gap: 8px 24px; }
+.higApp .antigravityAccountRow .rowSwitchButton { min-width: 64px; }
+.higApp .antigravityAccountRow .accountStateLine { flex-wrap: nowrap; min-width: 0; }
+.higApp .antigravityAccountRow .accountSource { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.antigravityQuota { grid-area: quota; display: grid; gap: 8px; min-width: 0; }
+.antigravityQuotaGroup { display: grid; gap: 8px; min-width: 0; }
+.antigravityQuotaName { color: var(--subtle); font: 500 11px/1.4 var(--font-ui); }
+.antigravityQuotaWindows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.antigravityQuotaEmpty { color: var(--subtle); font-size: 12px; }
+.antigravityQuotaError { color: var(--danger); font-size: 12px; }
+.antigravityQuotaPreview, .antigravityQuotaExtra { display: grid; gap: 12px; }
+.antigravityQuotaPreview.isModels, .antigravityQuotaExtra.isModels { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 14px; }
+.antigravityQuotaWindows.isModel { grid-template-columns: minmax(0, 1fr); }
+.antigravityMoreQuota { min-width: 0; color: var(--subtle); font-size: 11px; }
+.antigravityMoreQuota > summary { cursor: pointer; width: fit-content; }
+.antigravityQuotaExtra { max-height: 240px; overflow: auto; padding-top: 12px; }
+.higApp .antigravityAccountRow:has(.antigravityMoreQuota[open]) { align-items: start; }
+.antigravityAuthorizationActions { display: flex; flex-wrap: wrap; gap: 8px; }
+.antigravityImportDialog label { display: grid; gap: 8px; }
+@container account-list (max-width: 720px) {
+  .higApp .uiAccountRow.antigravityAccountRow { grid-template-columns: minmax(0, 1fr) max-content; grid-template-areas: "identity actions" "quota quota"; gap: 12px 14px; }
+}
