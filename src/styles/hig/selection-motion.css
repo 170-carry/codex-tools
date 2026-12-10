@@ -1,0 +1,53 @@
+.higApp :is(.appSidebar .providerSwitch, .sidebarNavigation, .sectionTabList) { position: relative; }
+.higApp :is(.appSidebar .providerSwitch, .sidebarNavigation) > button { position: relative; z-index: 1; }
+
+.higApp .slidingSelection {
+  position: absolute;
+  pointer-events: none;
+  transition: transform 360ms var(--motion-travel);
+}
+.higApp :is(.appSidebar .providerSwitch, .sidebarNavigation) > .slidingSelection {
+  top: 0;
+  height: var(--selection-height);
+}
+.higApp .appSidebar .providerSwitch > .slidingSelection {
+  left: 0;
+  width: calc(var(--selection-width) * 1px);
+  transform: translate(var(--selection-x), var(--selection-y));
+  transition-property: transform, width;
+  border-radius: 6px;
+  background: linear-gradient(165deg, var(--selection-glass-top), var(--selection-glass-bottom) 78%);
+  box-shadow: inset 0 1px var(--selection-rim), 0 1px 4px #0002;
+}
+.higApp .sidebarNavigation > .slidingSelection {
+  inset-inline: 0;
+  transform: translateY(var(--selection-y));
+  border-radius: 7px;
+  background: linear-gradient(160deg, var(--selection-tint), var(--brand-soft));
+  box-shadow: inset 0 1px var(--selection-rim), inset 0 0 0 1px var(--brand-soft);
+}
+.higApp .appSidebar {
+  --selection-rim: #ffffffb8;
+  --selection-tint: #d5e9ff;
+  --selection-glass-top: #fff;
+  --selection-glass-bottom: #f2f6fc;
+}
+[data-theme="dark"] .higApp .appSidebar {
+  --selection-rim: #ffffff22;
+  --selection-tint: #254369;
+  --selection-glass-top: #3a3e47;
+  --selection-glass-bottom: #2d3036;
+}
+.higApp .appSidebar .providerSwitch button.isActive,
+.higApp .sidebarItem.isActive { background: transparent; box-shadow: none; }
+
+.higApp .sectionTabList > .slidingSelection {
+  left: 0;
+  bottom: 0;
+  width: 1px;
+  height: 2px;
+  background: var(--brand);
+  transform: translateX(var(--selection-x)) scaleX(var(--selection-width));
+  transform-origin: left;
+}
+.higApp .sectionTabList button[aria-selected="true"] { box-shadow: none; }

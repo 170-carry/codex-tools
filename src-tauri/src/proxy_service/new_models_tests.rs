@@ -31,7 +31,8 @@ fn terra_aliases_use_lite_and_preserve_key_permissions() {
         };
         assert!(ensure_api_proxy_payload_models_enabled(&payload, &settings).is_err());
     }
-    let catalog = codex_catalog::catalog_for_key(&AppSettings::default(), &ApiProxyKey::default());
+    let catalog =
+        codex_catalog::catalog_for_key(&AppSettings::default(), &ApiProxyKey::default(), false);
     let terra = catalog["models"]
         .as_array()
         .unwrap()

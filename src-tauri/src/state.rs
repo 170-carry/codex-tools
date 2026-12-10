@@ -60,6 +60,7 @@ pub(crate) struct ApiProxyRuntimeSnapshot {
 
 pub(crate) struct ApiProxyRuntimeHandle {
     pub(crate) port: u16,
+    pub(crate) agy_port: Option<u16>,
     pub(crate) api_keys: Arc<RwLock<Vec<ApiProxyKey>>>,
     pub(crate) shutdown_tx: Option<oneshot::Sender<()>>,
     pub(crate) task: JoinHandle<()>,

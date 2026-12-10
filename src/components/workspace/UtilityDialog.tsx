@@ -32,7 +32,7 @@ export function UtilityDialog({
   const exiting = useExiting();
   const id = useId();
   const root = useRef<HTMLElement>(null);
-  useModalFocus(root);
+  useModalFocus(root, !exiting);
   const content = (
     <div
       className="settingsOverlay utilityOverlay"
@@ -46,7 +46,7 @@ export function UtilityDialog({
         ref={root}
         className={`settingsDialog utilityDialog ${className}`}
         role={role}
-        aria-modal="true"
+        aria-modal={!exiting || undefined}
         aria-labelledby={`${id}-title`}
         aria-describedby={description ? `${id}-description` : undefined}
         tabIndex={-1}

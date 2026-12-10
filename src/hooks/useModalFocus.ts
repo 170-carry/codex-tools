@@ -5,17 +5,12 @@ const activeModals: HTMLElement[] = [];
 const FOCUSABLE =
   "button:not(:disabled), a[href], summary, input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex='-1'])";
 
-export function useModalFocus(root: RefObject<HTMLElement | null>, enabled = true) {
+export function useModalFocus(root: RefObject<HTMLElement | null>, enabled = true, trapFocus = true) {
   useLayoutEffect(() => {
-    if (!enabled) return;
+    if (!enabled || !trapFocus) return;
     const dialog = root.current;
     if (!dialog) return;
-    const previous =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
     activeModals.push(dialog);
-    dialog.focus({ preventScroll: true });
     const focusable = () =>
       Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
         (element) => {
@@ -69,7 +64,15 @@ export function useModalFocus(root: RefObject<HTMLElement | null>, enabled = tru
       activeModals.splice(activeModals.indexOf(dialog), 1);
       document.removeEventListener("focusin", containFocus);
       document.removeEventListener("keydown", onKeyDown, true);
-      if (previous?.isConnected) previous.focus({ preventScroll: true });
+    };
+  }, [root, enabled, trapFocus]);
+  useLayoutEffect(() => {
+    const dialog = root.current;
+    if (!enabled || !dialog) return;
+    const previous = document.activeElement;
+    dialog.focus({ preventScroll: true });
+    return () => {
+      if (previous instanceof HTMLElement && previous.isConnected) previous.focus({ preventScroll: true });
     };
   }, [root, enabled]);
 }

@@ -2,6 +2,10 @@
 
 ### Released
 
+- v3.3.1
+
+增加 反代 agy 的额度和模型
+
 - v3.3.0
 
 增加了 Google Antigravity 账号切换

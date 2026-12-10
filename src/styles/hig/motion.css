@@ -1,14 +1,73 @@
-.higApp { --motion-fast: 120ms; }
-@keyframes ui-fade-in { from { opacity: 0; } to { opacity: 1; } }
-@keyframes ui-fade-out { from { opacity: 1; } to { opacity: 0; } }
-/* Large surfaces and data remain stationary, including during filtering. */
-.higApp :is(.uiPage, .uiAccountRow, .sectionTabs > [role="tabpanel"], .utilityDialog, .analyticsTable, details > *) { animation: none; }
-.higApp :is(.utilityOverlay, .accountInspector, .inspectorBackdrop, .accountActionMenu, .uiFeedback) { animation: ui-fade-in 120ms ease-out; }
-.higApp [data-exiting="true"] { animation: ui-fade-out 120ms ease-in forwards; pointer-events: none; }
-.higApp :is(.sidebarItem, .providerSwitch button, .trayIconStyleOption, .sectionTabList button) { transition: background-color var(--motion-fast), color var(--motion-fast), border-color var(--motion-fast); }
-.higApp .uiSwitchTrack { transition: background-color var(--motion-fast); }
-.higApp .uiSwitchTrack > span { transition: transform var(--motion-fast) ease-out; }
-.higApp :is(button.primary, button.ghost):active:not(:disabled) { transform: none; }
+.higApp {
+  --motion-fast: 140ms;
+  --motion-settle: cubic-bezier(.2, .75, .25, 1);
+  --motion-spring: cubic-bezier(.18, .78, .25, 1.04);
+  --motion-travel: var(--motion-settle);
+}
+
+@supports (animation-timing-function: linear(0, 1)) {
+  .higApp {
+    --motion-spring: linear(0, .1 8%, .36 19%, .67 32%, .88 45%, 1.02 60%, 1.035 71%, 1.018 83%, 1);
+    --motion-travel: linear(0, .13 9%, .46 22%, .76 36%, .93 50%, 1.008 68%, 1.006 81%, 1);
+  }
+}
+
+@keyframes workspace-reveal {
+  from { opacity: .78; }
+  to { opacity: 1; }
+}
+
+@keyframes label-reveal {
+  from { opacity: 0; transform: translateY(7px); }
+  to { opacity: 1; transform: none; }
+}
+
+.higApp .viewStage > .uiPage { animation: workspace-reveal 190ms var(--motion-settle); }
+.higApp .toolbarHeading > :is(span, h2) { animation: label-reveal 250ms var(--motion-spring); }
+
+.higApp .themeMotionGlyphs { display: grid; }
+.higApp .themeMotionGlyphs > svg {
+  grid-area: 1 / 1;
+  transition: opacity 160ms ease-out, transform 310ms var(--motion-spring);
+}
+.higApp .themeMotionButton[data-theme-mode="light"] svg:first-child {
+  opacity: 0;
+  transform: translateY(5px) rotate(-35deg) scale(.65);
+}
+.higApp .themeMotionButton[data-theme-mode="dark"] svg:last-child {
+  opacity: 0;
+  transform: translateY(-5px) rotate(35deg) scale(.65);
+}
+
+.higApp .uiSearchField {
+  transition: border-color var(--motion-fast) ease-out, box-shadow 220ms var(--motion-settle);
+}
+.higApp .uiSearchField > svg {
+  transition: stroke var(--motion-fast) ease-out, transform 250ms var(--motion-spring);
+}
+.higApp .uiSearchField:focus-within > svg { stroke: var(--brand); transform: scale(1.12); }
+
+.higApp :is(.sidebarItem, .providerSwitch button, .trayIconStyleOption, .sectionTabList button) {
+  transition: background-color var(--motion-fast), color var(--motion-fast), border-color var(--motion-fast);
+}
+.higApp .uiSwitchTrack { transition: background-color 230ms var(--motion-settle); }
+.higApp .uiSwitchTrack > span { transition: transform 310ms var(--motion-spring); }
+
+@media (prefers-reduced-motion: no-preference) {
+  :root .higApp :is(button.primary, button.ghost, .appToolbar .iconButton, .rowMoreButton) {
+    transition: background-color var(--motion-fast), color var(--motion-fast), border-color var(--motion-fast), scale 230ms var(--motion-spring);
+  }
+  :root .higApp :is(button.primary, button.ghost, .appToolbar .iconButton, .rowMoreButton):active:not(:disabled) {
+    transform: none;
+    scale: .96;
+    transition-duration: var(--motion-fast), var(--motion-fast), var(--motion-fast), 85ms;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
- .higApp *, .higApp *::before, .higApp *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+  .higApp *, .higApp *::before, .higApp *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
 }

@@ -23,7 +23,7 @@ fn metadata() -> ApiProxyUsageMetadata {
 }
 
 fn upstream(chunks: Vec<Result<Bytes, String>>) -> CodexUpstreamResponse {
-    CodexUpstreamResponse::WebSocket {
+    CodexUpstreamResponse::EventStream {
         headers: HeaderMap::new(),
         stream: Box::pin(futures_util::stream::iter(chunks)),
     }

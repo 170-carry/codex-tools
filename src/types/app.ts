@@ -290,6 +290,8 @@ export type ApiProxyStatus = {
   activeAccountKey: string | null;
   activeAccountId: string | null;
   activeAccountLabel: string | null;
+  agyInstalled: boolean;
+  agyBaseUrl: string | null;
   lastError: string | null;
 };
 

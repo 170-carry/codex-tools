@@ -1,4 +1,5 @@
 import { providerNames, type AccountProvider } from "./accountProviders";
+import { SlidingSelection } from "../ui/SlidingSelection";
 export type { AccountProvider } from "./accountProviders";
 export function ProviderSwitch({
   provider,
@@ -23,6 +24,7 @@ export function ProviderSwitch({
           <span>{providerNames[value]}</span>
         </button>
       ))}
+      <SlidingSelection value={provider} />
     </div>
   );
 }

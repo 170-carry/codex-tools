@@ -54,6 +54,8 @@ export const DEFAULT_API_PROXY_STATUS: ApiProxyStatus = {
   activeAccountKey: null,
   activeAccountId: null,
   activeAccountLabel: null,
+  agyInstalled: false,
+  agyBaseUrl: null,
   lastError: null,
 };
 export const DEFAULT_CLOUDFLARED_STATUS: CloudflaredStatus = {

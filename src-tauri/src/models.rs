@@ -398,6 +398,8 @@ pub(crate) struct ApiProxyStatus {
     pub(crate) active_account_key: Option<String>,
     pub(crate) active_account_id: Option<String>,
     pub(crate) active_account_label: Option<String>,
+    pub(crate) agy_installed: bool,
+    pub(crate) agy_base_url: Option<String>,
     pub(crate) last_error: Option<String>,
 }
 

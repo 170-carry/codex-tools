@@ -2,7 +2,11 @@
 use super::{api_proxy_visible_models_for_key, ApiProxyKey, AppSettings};
 use serde_json::{json, Value};
 
-pub(super) fn catalog_for_key(settings: &AppSettings, key: &ApiProxyKey) -> Value {
+pub(super) fn catalog_for_key(
+    settings: &AppSettings,
+    key: &ApiProxyKey,
+    agy_installed: bool,
+) -> Value {
     let catalog = super::discovery::snapshot();
     let visible = api_proxy_visible_models_for_key(settings, key);
     let mut models: Vec<_> = catalog
@@ -16,6 +20,31 @@ pub(super) fn catalog_for_key(settings: &AppSettings, key: &ApiProxyKey) -> Valu
         })
         .cloned()
         .collect();
+    if agy_installed && key.enabled {
+        models.extend(
+            super::agy::entries()
+                .filter(|model| {
+                    visible
+                        .iter()
+                        .any(|name| model["slug"].as_str() == Some(name.as_str()))
+                })
+                .filter_map(|mut model| {
+                    if !key.allowed_reasoning_efforts.is_empty() {
+                        let levels = model["supported_reasoning_levels"].as_array_mut().unwrap();
+                        levels.retain(|level| {
+                            key.allowed_reasoning_efforts
+                                .iter()
+                                .any(|effort| level["effort"] == *effort)
+                        });
+                        let fallback = levels.first()?["effort"].clone();
+                        if !levels.iter().any(|level| level["effort"] == "medium") {
+                            model["default_reasoning_level"] = fallback;
+                        }
+                    }
+                    Some(model)
+                }),
+        );
+    }
     if models.is_empty() {
         // Codex 0.159 treats an empty explicit catalog as absent and exposes
         // bundled models again. Keep a non-selectable entry to prevent that

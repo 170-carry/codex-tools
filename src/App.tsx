@@ -57,9 +57,11 @@ function AppWorkspace() {
   const changeProvider = (next: AccountProvider) => {
     if (c.oauthWaitingForCallback) void c.onCancelOauthLogin();
     c.onCloseAddDialog();
-    setProvider(next);
+    startTransition(() => {
+      setProvider(next);
+      setActiveTab("accounts");
+    });
     localStorage.setItem("codex-tools.account-provider", next);
-    selectTab("accounts");
   };
   const refresh = () => {
     if (provider === "antigravity") { setAntigravityRefreshKey((key) => key + 1); return; }

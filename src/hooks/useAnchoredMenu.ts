@@ -26,16 +26,19 @@ export function useAnchoredMenu() {
     const menu = menuRef.current;
     if (!trigger || !menu) return;
     const rect = trigger.getBoundingClientRect();
-    const { width, height } = menu.getBoundingClientRect();
+    const { offsetWidth: width, offsetHeight: height } = menu;
+    const left = Math.max(
+      8,
+      Math.min(rect.right - width, window.innerWidth - width - 8),
+    );
+    const top = Math.max(
+      8,
+      Math.min(rect.bottom + 5, window.innerHeight - height - 8),
+    );
     setPosition({
-      left: Math.max(
-        8,
-        Math.min(rect.right - width, window.innerWidth - width - 8),
-      ),
-      top: Math.max(
-        8,
-        Math.min(rect.bottom + 5, window.innerHeight - height - 8),
-      ),
+      left,
+      top,
+      transformOrigin: `${rect.left + rect.width / 2 - left}px ${Math.max(0, rect.bottom - top)}px`,
       visibility: "visible",
     });
   }, []);

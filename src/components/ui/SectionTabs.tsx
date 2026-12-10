@@ -1,4 +1,5 @@
 import { useId, useState, type ReactNode } from "react";
+import { SlidingSelection } from "./SlidingSelection";
 
 export function SectionTabs({
   label,
@@ -53,6 +54,7 @@ export function SectionTabs({
             {section.count !== undefined ? <span>{section.count}</span> : null}
           </button>
         ))}
+        <SlidingSelection value={active} />
       </div>
       {sections.map((section) => (
         <div

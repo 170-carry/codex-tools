@@ -81,10 +81,8 @@
 :root .higApp.classicApp .authorizationAppControl select { padding-left: 34px; padding-right: 32px; }
 :root .higApp.classicApp .authorizationAppChevron { display: none; }
 :root .higApp.classicApp .accountToolbar { background: var(--card); }
-:root .higApp.classicApp .sidebarItem.isActive { color: var(--ink); background: var(--bg-2); }
-:root .higApp.classicApp .sidebarItem:hover { color: var(--ink); background: var(--bg-2); }
-
-:root .higApp.classicApp .sidebarItem.isActive { background: color-mix(in srgb, var(--ink) 9%, var(--ui-sidebar-bg)); }
+:root .higApp.classicApp .sidebarItem.isActive { color: var(--ink); }
+:root .higApp.classicApp .sidebarItem:hover:not(.isActive) { color: var(--ink); background: var(--bg-2); }
 :root .higApp.classicApp :is(.proxyUsageChip[aria-pressed="true"], .cloudflaredModeCard.isActive) { background: var(--bg-2); border-color: var(--ink); color: var(--ink); }
 :root .higApp.classicApp .accountFilters select { min-width: 110px; }
 :root .higApp.classicApp .analyticsChartToolbar select { min-width: 126px; }

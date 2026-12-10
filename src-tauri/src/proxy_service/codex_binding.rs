@@ -7,8 +7,9 @@ pub(crate) async fn bind_codex_to_api_proxy_internal(
 ) -> Result<ApiProxyStatus, String> {
     let status = get_api_proxy_status_internal(app, state).await?;
     let base_url = status
-        .base_url
+        .agy_base_url
         .as_deref()
+        .or(status.base_url.as_deref())
         .ok_or_else(|| "请先启动 API 反代，再绑定 Codex App/CLI。".to_string())?;
     let api_key = status
         .api_key
@@ -25,7 +26,7 @@ pub(crate) async fn bind_codex_to_api_proxy_internal(
             .into_iter()
             .find(|key| key.enabled && key.key == api_key)
             .ok_or_else(|| "当前反代 API Key 已失效，请重新生成后绑定。".to_string())?;
-        let catalog = codex_catalog::catalog_for_key(&settings, &key);
+        let catalog = codex_catalog::catalog_for_key(&settings, &key, status.agy_base_url.is_some());
         profile_files::bind_codex_to_api_proxy(base_url, api_key, &catalog)?;
     }
     get_api_proxy_status_internal(app, state).await
@@ -48,7 +49,10 @@ pub(crate) async fn sync_bound_codex_catalog(storage: &ProxyStorageContext) -> R
             enabled: false,
             ..ApiProxyKey::default()
         });
-    let catalog = codex_catalog::catalog_for_key(&settings, &key);
+    let agy_bound = agy::saved_base_url(&storage.data_dir)
+        .and_then(|url| profile_files::codex_proxy_binding_state(Some(&url)).ok())
+        .is_some_and(|binding| binding.bound);
+    let catalog = codex_catalog::catalog_for_key(&settings, &key, agy_bound);
     profile_files::sync_proxy_catalog(&catalog)
 }
 

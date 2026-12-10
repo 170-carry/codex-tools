@@ -1,0 +1,37 @@
+.higApp {
+  /* Presence keeps closing surfaces mounted for the same duration. */
+  --motion-exit: 180ms;
+}
+
+.higApp :is(.utilityOverlay, .inspectorBackdrop) {
+  animation: none;
+  transition: opacity var(--motion-exit) ease-out;
+}
+.higApp :is(.utilityDialog, .accountInspector, .accountActionMenu, .uiFeedback) {
+  animation: none;
+  transform: var(--surface-rest, none);
+  transition: opacity 165ms ease-out, transform var(--surface-duration, 320ms) var(--motion-spring);
+}
+.higApp .utilityDialog { --surface-offset: translateY(14px) scale(.97); }
+.higApp .accountInspector { --surface-offset: translateX(22px); --surface-duration: 340ms; }
+.higApp .accountActionMenu { --surface-offset: scale(.9); --surface-duration: 285ms; }
+.higApp .uiFeedback {
+  --surface-rest: translateX(-50%);
+  --surface-offset: translate(-50%, 12px) scale(.95);
+}
+
+@starting-style {
+  .higApp :is(.utilityOverlay, .inspectorBackdrop) { opacity: 0; }
+  .higApp :is(.utilityDialog, .accountInspector, .accountActionMenu, .uiFeedback) {
+    opacity: 0;
+    transform: var(--surface-offset);
+  }
+}
+
+.higApp [data-exiting="true"] { opacity: 0; pointer-events: none; }
+.higApp :is(.accountInspector, .accountActionMenu, .uiFeedback)[data-exiting="true"],
+.higApp .utilityOverlay[data-exiting="true"] .utilityDialog {
+  opacity: 0;
+  transform: var(--surface-offset);
+  transition: opacity var(--motion-exit) ease-in, transform var(--motion-exit) cubic-bezier(.4, 0, .6, 1);
+}

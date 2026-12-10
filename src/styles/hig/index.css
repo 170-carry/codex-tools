@@ -20,6 +20,8 @@
 @import "./settings.css";
 @import "./switch.css";
 @import "./motion.css";
+@import "./selection-motion.css";
+@import "./surface-motion.css";
 
 @import "./dialogs.css";
 

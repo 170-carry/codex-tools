@@ -4,6 +4,7 @@ import { Switch } from "../ui/Switch";
 import { DEFAULT_PROXY_PORT } from "./constants";
 import { copyText } from "./clipboard";
 import type { ApiProxyWorkspace } from "./useApiProxyWorkspace";
+import { ProxyAgyConnection } from "./ProxyAgyConnection";
 export function ProxyService({ workspace }: { workspace: ApiProxyWorkspace }) {
   const {
     status,
@@ -73,7 +74,7 @@ export function ProxyService({ workspace }: { workspace: ApiProxyWorkspace }) {
               onClick={() => {
                 void handleStart();
               }}
-              disabled={busy || accountCount === 0 || effectivePort === null}
+              disabled={busy || (accountCount === 0 && !status.agyInstalled) || effectivePort === null}
             >
               {starting ? proxyCopy.starting : proxyCopy.start}
             </button>
@@ -162,6 +163,10 @@ export function ProxyService({ workspace }: { workspace: ApiProxyWorkspace }) {
           {status.lastError}
         </p>
       ) : null}
+      <ProxyAgyConnection
+        locale={workspace.locale}
+        installed={status.agyInstalled}
+      />
       <details className="proxyClientDisclosure">
         <summary>
           {proxyCopy.codexBindLabel}

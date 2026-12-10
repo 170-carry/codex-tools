@@ -24,12 +24,22 @@
   color: var(--ink); font-size: 15px; font-weight: 650; text-align: left;
 }
 .sidebarBrand img { width: 28px; height: 28px; border-radius: 7px; }
-.higApp .appSidebar .providerSwitch { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; padding: 3px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-hover-bg); }
-.higApp .appSidebar .providerSwitch button { width: auto; height: 32px; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 4px; border-radius: 5px; font-size: 11px; font-weight: 550; color: var(--subtle); }
-.higApp .appSidebar .providerSwitch img { width: 18px; height: 18px; }
-.higApp .appSidebar .providerSwitch button.isActive { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px #0000000d; }
-.higApp .appSidebar .providerSwitch button:last-child { grid-column: 1 / -1; }
-.sidebarNavigation { display: flex; flex: 1; flex-direction: column; gap: 4px; margin-top: 24px; }
+.higApp .appSidebar .providerSwitch {
+  display: flex; flex-direction: column; gap: 3px;
+  padding: 3px; border: 1px solid var(--line); border-radius: 9px;
+  background: var(--surface-hover-bg);
+}
+.higApp .appSidebar .providerSwitch button {
+  display: flex; align-items: center; justify-content: flex-start; gap: 9px;
+  width: 100%; height: 33px; padding: 0 8px; border-radius: 6px;
+  color: var(--subtle); font-size: 12px; font-weight: 550; text-align: left;
+}
+.higApp .appSidebar .providerSwitch img { flex: none; width: 18px; height: 18px; }
+.higApp .appSidebar .providerSwitch button:hover { color: var(--ink); }
+.higApp .appSidebar .providerSwitch button.isActive {
+  background: var(--card); color: var(--ink); box-shadow: 0 1px 3px #0000000d;
+}
+.sidebarNavigation { display: flex; flex: 1; flex-direction: column; gap: 4px; margin-top: 16px; }
 .higApp .sidebarItem { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 8px 12px; color: var(--subtle); background: transparent; border: 0; border-radius: 7px; box-shadow: none; font-size: 13px; font-weight: 450; text-align: left; }
 .higApp .sidebarItem:hover { background: var(--surface-hover-bg); color: var(--ink); }
 .higApp .sidebarItem.isActive { background: var(--brand-soft); color: var(--brand); font-weight: 600; }
@@ -51,7 +61,7 @@
   .higApp { --ui-sidebar-width: 64px; }
   .higApp .sidebarBrand { justify-content: center; padding: 0; }
   .sidebarBrand span, .sidebarItem span, .higApp .appSidebar .providerSwitch span { display: none; }
-  .higApp .appSidebar .providerSwitch { grid-template-columns: 1fr; }
+  .higApp .appSidebar .providerSwitch button { justify-content: center; padding-inline: 0; }
   .higApp .sidebarItem { justify-content: center; padding: 8px; }
   .higApp .appToolbar { padding-inline: 16px; }
 }
