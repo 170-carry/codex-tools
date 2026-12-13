@@ -203,6 +203,27 @@ check(
     render(<AnalyticsPanel {...analyticsProps} />).includes(value),
   ),
 );
+const compressedAnalytics = render(
+  <AnalyticsPanel
+    {...analyticsProps}
+    analytics={{
+      ...analytics,
+      projects: [{ ...analytics.projects[0], sessionCount: 501 }],
+      sessions: [{ ...analytics.sessions[0], sourcePath: "/preview/session.jsonl.zst" }],
+    }}
+  />,
+);
+check(
+  "Analytics counts all sessions even when session details are limited",
+  compressedAnalytics.includes("<span>会话数</span><strong>501</strong>"),
+);
+const sessionMenu = analytics.sessions[0].sessionId + " · 更多操作";
+check(
+  "Compressed sessions stay readable without offering unsupported deletion",
+  compressedAnalytics.includes(analytics.sessions[0].sessionId.slice(0, 8)) &&
+    !compressedAnalytics.includes(sessionMenu) &&
+    render(<AnalyticsPanel {...analyticsProps} />).includes(sessionMenu),
+);
 check(
   "Proxy groups configuration into accessible tabs",
   render(<ApiProxyPanel {...proxyProps()} />).includes("classicProxyPage") &&

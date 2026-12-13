@@ -63,11 +63,17 @@ export function SessionTable({
                 <small>{formatDuration(session.durationSeconds, locale)}</small>
               </td>
               <td>
-                <ActionMenu label={`${session.sessionId} · ${uiCopy(locale).more}`} items={[{
-                  label: deletingSessionId === session.sessionId ? text.sessionDeleting : text.sessionDelete,
-                  danger: true, disabled: deletingSessionId !== null,
-                  action: () => onDeleteSession(session),
-                }]} />
+                {session.sourcePath.endsWith(".jsonl") && (
+                  <ActionMenu
+                    label={`${session.sessionId} · ${uiCopy(locale).more}`}
+                    items={[{
+                      label: deletingSessionId === session.sessionId ? text.sessionDeleting : text.sessionDelete,
+                      danger: true,
+                      disabled: deletingSessionId !== null,
+                      action: () => onDeleteSession(session),
+                    }]}
+                  />
+                )}
               </td>
             </tr>
           ))}
