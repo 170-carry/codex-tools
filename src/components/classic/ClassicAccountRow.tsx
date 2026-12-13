@@ -107,6 +107,7 @@ export function ClassicAccountRow({
       </div>
       <UsageMeter
         className="accountUsageFive"
+        valueMode="remaining"
         label={text.fiveHourUsage}
         windowLabel="5h"
         window={account.usage?.fiveHour ?? null}
@@ -115,6 +116,7 @@ export function ClassicAccountRow({
       />
       <UsageMeter
         className="accountUsageWeek"
+        valueMode="remaining"
         label={text.weekUsage}
         windowLabel="1w"
         window={account.usage?.oneWeek ?? null}

@@ -572,6 +572,19 @@ button.accountTokenExportButton {
   background: var(--danger);
 }
 
+.classicAccountsWorkspace .usageMeter .usageBar span {
+  min-width: 0;
+  background: var(--brand);
+}
+
+.classicAccountsWorkspace .tone-warning .usageMeterHead strong {
+  color: var(--warning);
+}
+
+.classicAccountsWorkspace .tone-danger .usageMeterHead strong {
+  color: var(--danger);
+}
+
 .usageMeterFoot span {
   color: var(--subtle);
   font: 650 0.62rem/1 var(--font-ui);

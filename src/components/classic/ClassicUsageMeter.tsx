@@ -30,7 +30,16 @@ export function UsageMeter({
 }) {
   const value = usedPercent(window);
   const remaining = value === null ? null : remainingPercent(window);
-  const displayed = valueMode === "remaining" ? remaining : value;
+  const showRemaining = valueMode === "remaining";
+  const displayed = showRemaining ? remaining : value;
+  const primary = percent(displayed);
+  const remainingText = text.remainingSuffix(percent(remaining));
+  const primaryLabel = showRemaining ? remainingText : text.usedSuffix(primary);
+  // Derive the used caption from the rounded balance, keeping the bar precise.
+  const used = remaining === null ? null : 100 - Math.round(remaining);
+  const secondary = showRemaining
+    ? remainingLabel ?? text.usedSuffix(percent(used))
+    : remainingText;
   const tone =
     remaining !== null && remaining <= 0
       ? "danger"
@@ -45,13 +54,13 @@ export function UsageMeter({
     >
       <div className="usageMeterHead">
         <span>{label}</span>
-        <strong>{percent(displayed)}</strong>
+        <strong title={primaryLabel} aria-label={primaryLabel}>{primary}</strong>
       </div>
       <div className="usageBar" aria-hidden="true">
-        <span style={{ width: displayed === null ? "0%" : toProgressWidth(displayed) }} />
+        <span style={{ width: toProgressWidth(displayed) }} />
       </div>
       <div className="usageMeterFoot">
-        <span>{valueMode === "remaining" && remainingLabel ? remainingLabel : text.remainingSuffix(percent(remaining))}</span>
+        <span>{secondary}</span>
         <span
           className="usageMeterReset"
           title={
@@ -63,9 +72,6 @@ export function UsageMeter({
           {reset ? getAccountStatsCopy(locale).resetAt(reset) : windowLabel}
         </span>
       </div>
-      <span className="visuallyHidden">
-        {label} {percent(displayed)} {text.remainingSuffix(percent(remaining))}
-      </span>
     </div>
   );
 }

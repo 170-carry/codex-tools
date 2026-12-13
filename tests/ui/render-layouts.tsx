@@ -17,7 +17,7 @@ import { ApiProxyPanel } from "../../src/components/ApiProxyPanel";
 import { AnalyticsPanel } from "../../src/components/AnalyticsPanel";
 import { accountProps } from "./accountProps";
 import { proxyProps } from "./proxyProps";
-import { accounts, analytics, tokenUsage } from "./fixtures";
+import { accounts, analytics, fixtureAccount, tokenUsage } from "./fixtures";
 import { DEFAULT_SETTINGS } from "./defaults";
 
 let locale = "zh-CN";
@@ -103,6 +103,35 @@ function DetailPreview() {
   return <ClassicAccountDetail workspace={workspace} />;
 }
 const detailHtml = render(<DetailPreview />);
+const quotaValues = (html: string) =>
+  html.split('class="usageMeterHead"').slice(1).map((meter) => [
+    meter.match(/<span>([^<]+)<\/span>/)?.[1],
+    meter.match(/<strong[^>]*>([^<]+)<\/strong>/)?.[1],
+    meter.match(/class="usageBar"[^>]*><span style="width:([^"]+)"/)?.[1],
+    meter.match(/class="usageMeterFoot"><span>([^<]+)<\/span>/)?.[1],
+  ]);
+const currentRow = accountHtml.split('aria-current="true"')[1].split("</article>")[0];
+assert.deepEqual(quotaValues(detailHtml), quotaValues(currentRow));
+assert.equal(quotaValues(detailHtml).length, 2);
+const quotaRows = (fiveHour: number, week: number) => render(
+  <ClassicAccountsGrid
+    {...accountProps({ accounts: [fixtureAccount("quota", "quota@example.com", fiveHour, week)] })}
+    tokenUsage={null}
+    tokenUsageError={null}
+  />,
+);
+assert.deepEqual(quotaValues(quotaRows(21, 31)), [
+  ["5 小时额度", "79%", "79%", "已用 21%"],
+  ["每周额度", "69%", "69%", "已用 31%"],
+]);
+assert.deepEqual(quotaValues(quotaRows(0, 100)), [
+  ["5 小时额度", "100%", "100%", "已用 0%"],
+  ["每周额度", "0%", "0%", "已用 100%"],
+]);
+assert.deepEqual(quotaValues(quotaRows(99.5, Number.NaN)), [
+  ["5 小时额度", "1%", "0.5%", "已用 99%"],
+  ["每周额度", "--", "0%", "已用 --"],
+]);
 check(
   "Original restores four summary cards",
   occurrences(accountHtml, 'class="metaPill metric-') === 4,
