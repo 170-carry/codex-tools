@@ -318,8 +318,9 @@ async fn recent_gpt_models_reach_the_responses_endpoint_with_lite_metadata() {
         let request = mock.request().await;
         assert_eq!(request.path, "/backend-api/codex/responses");
         assert_eq!(request.headers[RESPONSES_LITE_HEADER], "true");
-        assert_eq!(request.headers["version"], CODEX_CLIENT_VERSION);
-        assert_eq!(request.headers["user-agent"], CODEX_USER_AGENT);
+        let identity = client_identity::snapshot();
+        assert_eq!(request.headers["version"], identity.version.as_str());
+        assert_eq!(request.headers["user-agent"], identity.user_agent.as_str());
         assert_eq!(request.body["model"], model);
         assert_eq!(request.body["input"][0]["type"], "additional_tools");
         assert!(normalize_openai_responses_request(

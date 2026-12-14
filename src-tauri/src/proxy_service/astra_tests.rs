@@ -67,8 +67,8 @@ fn sol_and_luna_use_codex_0155_responses_lite() {
         .is_err());
     }
     assert_eq!(
-        upstream_codex_client_identity(&HeaderMap::new(), true),
-        (CODEX_CLIENT_VERSION, CODEX_USER_AGENT)
+        client_identity::snapshot().headers(&HeaderMap::new(), true),
+        client_identity::snapshot().pair()
     );
 }
 
@@ -149,12 +149,12 @@ fn astra_uses_supported_client_version_even_for_old_downstream_clients() {
     headers.insert("version", HeaderValue::from_static("0.144.0"));
     headers.insert("user-agent", HeaderValue::from_static("old-client"));
     assert_eq!(
-        upstream_codex_client_identity(&headers, true),
-        (CODEX_CLIENT_VERSION, CODEX_USER_AGENT)
+        client_identity::snapshot().headers(&headers, true),
+        client_identity::snapshot().pair()
     );
     assert_eq!(
-        upstream_codex_client_identity(&HeaderMap::new(), false),
-        (CODEX_CLIENT_VERSION, CODEX_USER_AGENT)
+        client_identity::snapshot().headers(&HeaderMap::new(), false),
+        client_identity::snapshot().pair()
     );
 }
 

@@ -32,3 +32,8 @@ OpenAI Codex catalog at startup and hourly, retaining the last successful copy o
 
 GPT-6.3 Astra uses the metadata from Codex `rust-v0.177.4`, upstream blob
 `4a770ec93bc3850a64b7335cd47bcae47e129a5e`.
+
+At startup and hourly, the proxy checks the stable `@openai/codex` version
+on npm alongside the model catalog. The two caches update independently.
+New requests use the latest stable version seen or the bundled version,
+whichever is newer. This updates proxy headers only.

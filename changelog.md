@@ -4,9 +4,11 @@
 
 - v3.3.2
 
-修复使用 ChatGPT 账号时，API 反代列出 `gpt-6.3-astra` 却在请求时返回 `model_not_found` 的问题。代理使用 Codex 0.177.4，并在离线模型目录中加入 GPT-6.3 Astra。（#263）
+1. 修复使用 ChatGPT 账号时，API 反代列出 `gpt-6.3-astra` 却在请求时返回 `model_not_found` 的问题。离线模型目录现已包含 GPT-6.3 Astra。（#263）
+2. 桌面反代和独立代理在启动时及每小时同步 Codex 官方稳定版号和模型目录。新请求自动使用更新后的版本号，离线时沿用缓存，内置版本为 0.177.4。
 
-Fix `model_not_found` for `gpt-6.3-astra` when proxying requests through ChatGPT accounts. The proxy now uses Codex 0.177.4 headers and includes GPT-6.3 Astra in the offline model catalog. (#263)
+1. Fix `model_not_found` for `gpt-6.3-astra` with ChatGPT accounts and include GPT-6.3 Astra in the offline model catalog. (#263)
+2. The desktop and standalone proxies check the official stable Codex version and model catalog at startup and hourly. New requests use refreshed headers automatically. Offline, the proxy uses the cached version or the bundled 0.177.4.
 
 - v3.3.1
 

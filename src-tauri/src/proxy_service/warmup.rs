@@ -30,15 +30,16 @@ pub(crate) async fn send_minimal_account_warmup_request(auth_json: &Value) -> Re
         "{}/responses",
         resolve_codex_upstream_base_url().trim_end_matches('/')
     );
+    let identity = client_identity::snapshot();
     let response = client
         .post(&url)
         .header("Authorization", format!("Bearer {}", auth.access_token))
         .header("ChatGPT-Account-Id", auth.account_id)
         .header("Accept", "text/event-stream")
         .header("Content-Type", "application/json")
-        .header("User-Agent", CODEX_USER_AGENT)
+        .header("User-Agent", identity.user_agent.as_str())
         .header("Originator", "codex_cli_rs")
-        .header("Version", CODEX_CLIENT_VERSION)
+        .header("Version", identity.version.as_str())
         .header("session-id", uuid::Uuid::new_v4().to_string())
         .header(RESPONSES_LITE_HEADER, "true")
         .body(body)

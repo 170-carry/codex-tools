@@ -12,22 +12,15 @@ fn slugs(catalog: &Value) -> Vec<&str> {
 
 #[test]
 fn proxy_client_meets_bundled_model_version_requirements() {
-    use super::super::{CODEX_CLIENT_VERSION, CODEX_USER_AGENT};
+    use super::super::client_identity::BUNDLED_VERSION;
+    use semver::Version;
 
-    fn version(value: &str) -> Vec<u32> {
-        value.split('.').map(|part| part.parse().unwrap()).collect()
-    }
-
-    assert_eq!(
-        CODEX_USER_AGENT,
-        format!("codex_cli_rs/{CODEX_CLIENT_VERSION}")
-    );
-    let client = version(CODEX_CLIENT_VERSION);
+    let client = Version::parse(BUNDLED_VERSION).unwrap();
     let catalog = catalog_for_key(&AppSettings::default(), &ApiProxyKey::default(), false);
     for model in catalog["models"].as_array().unwrap() {
         let minimum = model["minimal_client_version"].as_str().unwrap();
         assert!(
-            client >= version(minimum),
+            client >= Version::parse(minimum).unwrap(),
             "{} requires {minimum}",
             model["slug"]
         );

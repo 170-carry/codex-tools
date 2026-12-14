@@ -31,6 +31,8 @@ use request_policy::api_proxy_service_tier_for_upstream;
 mod codex_binding;
 #[path = "proxy_service/codex_catalog.rs"]
 mod codex_catalog;
+#[path = "proxy_service/client_identity.rs"]
+mod client_identity;
 #[path = "proxy_service/discovery.rs"]
 mod discovery;
 #[path = "proxy_service/model_catalog.rs"]
@@ -50,10 +52,7 @@ mod responses_lite;
 use image_transport::{native_image_payload, validate_native_image_response};
 #[cfg(test)]
 use model_catalog::MODELS;
-use model_catalog::{
-    is_responses_lite_model, map_client_model_to_upstream, normalize_model_for_client,
-    upstream_codex_client_identity, CODEX_CLIENT_VERSION, CODEX_USER_AGENT,
-};
+use model_catalog::{is_responses_lite_model, map_client_model_to_upstream, normalize_model_for_client};
 use responses_lite::normalize_responses_lite_payload;
 #[cfg(test)]
 #[path = "proxy_service/astra_tests.rs"]
@@ -4903,7 +4902,8 @@ async fn forward_codex_request_with_candidate(
         .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
 
     let uses_responses_lite = payload_uses_responses_lite(&upstream_payload);
-    let (version, user_agent) = upstream_codex_client_identity(headers, uses_responses_lite);
+    let identity = client_identity::snapshot();
+    let (version, user_agent) = identity.headers(headers, uses_responses_lite);
 
     if matches!(endpoint, CodexUpstreamEndpoint::Responses)
         && matches!(&candidate.source_kind, AccountSourceKind::Chatgpt)
@@ -11217,11 +11217,11 @@ mod tests {
         );
 
         assert_eq!(
-            super::upstream_codex_client_identity(&headers, true),
-            (super::CODEX_CLIENT_VERSION, super::CODEX_USER_AGENT)
+            super::client_identity::snapshot().headers(&headers, true),
+            super::client_identity::snapshot().pair()
         );
         assert_eq!(
-            super::upstream_codex_client_identity(&headers, false),
+            super::client_identity::snapshot().headers(&headers, false),
             ("0.125.0", "codex_cli_rs/0.125.0")
         );
         assert!(super::payload_uses_responses_lite(

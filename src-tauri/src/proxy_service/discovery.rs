@@ -1,4 +1,5 @@
 //! The public Codex catalog supplies native picker metadata and transport flags together.
+use super::client_identity;
 use super::model_catalog::MODELS;
 use serde::Deserialize;
 use serde_json::Value;
@@ -83,6 +84,7 @@ pub(super) fn snapshot() -> Arc<Catalog> {
 pub(super) fn load_cache(data_dir: &Path) {
     static LOADED: OnceLock<()> = OnceLock::new();
     LOADED.get_or_init(|| {
+        client_identity::load_cache(data_dir);
         if let Some(catalog) = std::fs::read(data_dir.join(CACHE_FILE))
             .ok()
             .and_then(|bytes| Catalog::from_files(SEED, Some(&bytes)).ok())
@@ -96,9 +98,26 @@ pub(super) async fn refresh(data_dir: &Path) -> Result<(), String> {
     load_cache(data_dir);
     static ETAG: tokio::sync::Mutex<Option<String>> = tokio::sync::Mutex::const_new(None);
     let mut etag = ETAG.lock().await;
-    let mut request = reqwest::Client::new()
-        .get(SOURCE)
-        .timeout(Duration::from_secs(10));
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(10))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let (version, catalog) = tokio::join!(
+        client_identity::refresh(&client, data_dir),
+        refresh_catalog(&client, data_dir, &mut etag)
+    );
+    if let Err(error) = version {
+        log::warn!("Codex client version refresh failed: {error}");
+    }
+    catalog
+}
+
+async fn refresh_catalog(
+    client: &reqwest::Client,
+    data_dir: &Path,
+    etag: &mut Option<String>,
+) -> Result<(), String> {
+    let mut request = client.get(SOURCE);
     if let Some(tag) = etag.as_ref() {
         request = request.header(reqwest::header::IF_NONE_MATCH, tag);
     }

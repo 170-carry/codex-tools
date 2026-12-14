@@ -1,10 +1,3 @@
-use axum::http::HeaderMap;
-
-// Match the Codex client version supporting the bundled catalog.
-// Keep the HTTP and WebSocket version/user-agent headers aligned.
-pub(super) const CODEX_CLIENT_VERSION: &str = "0.177.4";
-pub(super) const CODEX_USER_AGENT: &str = "codex_cli_rs/0.177.4";
-
 pub(super) const MODELS: &[&str] = &[
     "gpt-6.3-astra",
     "gpt-6.2-sol",
@@ -144,27 +137,6 @@ pub(super) fn is_responses_lite_model(model: &str) -> bool {
     ]
     .iter()
     .any(|prefix| model == *prefix || model.starts_with(&format!("{prefix}-")))
-}
-
-pub(super) fn upstream_codex_client_identity(
-    headers: &HeaderMap,
-    uses_responses_lite: bool,
-) -> (&str, &str) {
-    if uses_responses_lite {
-        return (CODEX_CLIENT_VERSION, CODEX_USER_AGENT);
-    }
-
-    let version = headers
-        .get("version")
-        .and_then(|value| value.to_str().ok())
-        .filter(|value| !value.trim().is_empty())
-        .unwrap_or(CODEX_CLIENT_VERSION);
-    let user_agent = headers
-        .get("user-agent")
-        .and_then(|value| value.to_str().ok())
-        .filter(|value| !value.trim().is_empty())
-        .unwrap_or(CODEX_USER_AGENT);
-    (version, user_agent)
 }
 
 pub(super) fn is_astra_model(model: &str) -> bool {
