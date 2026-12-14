@@ -10012,6 +10012,7 @@ mod tests {
         assert_eq!(
             models,
             vec![
+                "gpt-6.3-astra",
                 "gpt-6.2-sol",
                 "gpt-6.2-astra",
                 "gpt-6-astra",
@@ -11217,7 +11218,7 @@ mod tests {
 
         assert_eq!(
             super::upstream_codex_client_identity(&headers, true),
-            ("0.169.0", "codex_cli_rs/0.169.0")
+            (super::CODEX_CLIENT_VERSION, super::CODEX_USER_AGENT)
         );
         assert_eq!(
             super::upstream_codex_client_identity(&headers, false),

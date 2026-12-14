@@ -11,9 +11,34 @@ fn slugs(catalog: &Value) -> Vec<&str> {
 }
 
 #[test]
+fn proxy_client_meets_bundled_model_version_requirements() {
+    use super::super::{CODEX_CLIENT_VERSION, CODEX_USER_AGENT};
+
+    fn version(value: &str) -> Vec<u32> {
+        value.split('.').map(|part| part.parse().unwrap()).collect()
+    }
+
+    assert_eq!(
+        CODEX_USER_AGENT,
+        format!("codex_cli_rs/{CODEX_CLIENT_VERSION}")
+    );
+    let client = version(CODEX_CLIENT_VERSION);
+    let catalog = catalog_for_key(&AppSettings::default(), &ApiProxyKey::default(), false);
+    for model in catalog["models"].as_array().unwrap() {
+        let minimum = model["minimal_client_version"].as_str().unwrap();
+        assert!(
+            client >= version(minimum),
+            "{} requires {minimum}",
+            model["slug"]
+        );
+    }
+}
+
+#[test]
 fn native_catalog_exposes_sol_6_1_with_full_agent_metadata() {
     let catalog = catalog_for_key(&AppSettings::default(), &ApiProxyKey::default(), false);
-    assert_eq!(slugs(&catalog).len(), 11);
+    assert_eq!(slugs(&catalog).len(), 12);
+    assert!(slugs(&catalog).contains(&"gpt-6.3-astra"));
     assert!(!slugs(&catalog).contains(&"gpt-image-2"));
     let model = catalog["models"]
         .as_array()

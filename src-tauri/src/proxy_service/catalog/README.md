@@ -29,3 +29,6 @@ Existing models retain their previously verified metadata.
 GPT-6.2 Sol and Astra are bundled from upstream blob
 `56e0f43cb66259e3b8d5a59d8ff12f41e1c8be06`. The proxy refreshes the public
 OpenAI Codex catalog at startup and hourly, retaining the last successful copy offline.
+
+GPT-6.3 Astra uses the metadata from Codex `rust-v0.177.4`, upstream blob
+`4a770ec93bc3850a64b7335cd47bcae47e129a5e`.

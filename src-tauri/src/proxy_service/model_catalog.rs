@@ -2,10 +2,11 @@ use axum::http::HeaderMap;
 
 // Match the Codex client version supporting the bundled catalog.
 // Keep the HTTP and WebSocket version/user-agent headers aligned.
-pub(super) const CODEX_CLIENT_VERSION: &str = "0.169.0";
-pub(super) const CODEX_USER_AGENT: &str = "codex_cli_rs/0.169.0";
+pub(super) const CODEX_CLIENT_VERSION: &str = "0.177.4";
+pub(super) const CODEX_USER_AGENT: &str = "codex_cli_rs/0.177.4";
 
 pub(super) const MODELS: &[&str] = &[
+    "gpt-6.3-astra",
     "gpt-6.2-sol",
     "gpt-6.2-astra",
     "gpt-6-astra",
@@ -23,6 +24,8 @@ pub(super) const MODELS: &[&str] = &[
     "gpt-image-2.5-flare",
 ];
 const MODEL_MAPPINGS: &[(&str, &str)] = &[
+    ("gpt6.3-astra", "gpt-6.3-astra"),
+    ("gpt-6-3-astra", "gpt-6.3-astra"),
     ("gpt6.2-sol", "gpt-6.2-sol"),
     ("gpt-6-2-sol", "gpt-6.2-sol"),
     ("gpt6.2-astra", "gpt-6.2-astra"),
@@ -204,7 +207,9 @@ pub(super) fn validate_reasoning(model: &str, effort: Option<&str>) -> Result<()
         super::discovery::snapshot().metadata(snapshot_family(model)),
     ) {
         let family = snapshot_family(model);
-        let newly_supported = family.starts_with("gpt-6.2-") || !MODELS.contains(&family);
+        let newly_supported = family == "gpt-6.3-astra"
+            || family.starts_with("gpt-6.2-")
+            || !MODELS.contains(&family);
         if newly_supported
             && metadata["supported_reasoning_levels"]
                 .as_array()

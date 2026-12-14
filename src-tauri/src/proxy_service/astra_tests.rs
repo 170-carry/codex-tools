@@ -1,6 +1,32 @@
 use super::*;
 
 #[test]
+fn astra_6_3_chat_preserves_the_model_and_key_restrictions() {
+    let key = ApiProxyKey {
+        allowed_models: vec!["gpt-6.3-astra".into()],
+        ..ApiProxyKey::default()
+    };
+    let older_key = ApiProxyKey {
+        allowed_models: vec!["gpt-6.2-astra".into()],
+        ..ApiProxyKey::default()
+    };
+    for (requested, expected) in [
+        ("gpt-6.3-astra", "gpt-6.3-astra"),
+        ("gpt6.3-astra", "gpt-6.3-astra"),
+        ("gpt-6-3-astra-2026-12-13", "gpt-6.3-astra-2026-12-13"),
+    ] {
+        let (payload, _) = convert_openai_chat_request_to_codex(&json!({
+            "model": requested, "messages": [{"role": "user", "content": "hello"}]
+        }))
+        .unwrap();
+        assert_eq!(payload["model"], expected);
+        assert!(payload_uses_responses_lite(&payload));
+        assert!(ensure_api_proxy_key_allows_payload(&key, &payload).is_ok());
+        assert!(ensure_api_proxy_key_allows_payload(&older_key, &payload).is_err());
+    }
+}
+
+#[test]
 fn astra_catalog_aliases_and_snapshots_are_consistent() {
     assert!(MODELS.contains(&"gpt-6-astra"));
     for alias in ["gpt-6-astra", "gpt6-astra", "gpt6", "gpt-6"] {
@@ -42,7 +68,7 @@ fn sol_and_luna_use_codex_0155_responses_lite() {
     }
     assert_eq!(
         upstream_codex_client_identity(&HeaderMap::new(), true),
-        ("0.169.0", "codex_cli_rs/0.169.0")
+        (CODEX_CLIENT_VERSION, CODEX_USER_AGENT)
     );
 }
 
@@ -124,11 +150,11 @@ fn astra_uses_supported_client_version_even_for_old_downstream_clients() {
     headers.insert("user-agent", HeaderValue::from_static("old-client"));
     assert_eq!(
         upstream_codex_client_identity(&headers, true),
-        ("0.169.0", "codex_cli_rs/0.169.0")
+        (CODEX_CLIENT_VERSION, CODEX_USER_AGENT)
     );
     assert_eq!(
         upstream_codex_client_identity(&HeaderMap::new(), false),
-        ("0.169.0", "codex_cli_rs/0.169.0")
+        (CODEX_CLIENT_VERSION, CODEX_USER_AGENT)
     );
 }
 
