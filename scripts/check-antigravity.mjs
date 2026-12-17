@@ -92,6 +92,7 @@ try {
   const base = process.env.CODEX_TOOLS_UI_BASE_URL ?? "http://127.0.0.1:5199/tests/ui/preview.html";
   await page.goto(`${base}?antigravity=models`);
   await rows.nth(1).waitFor();
+  check("Newer Gemini models lead the collapsed preview", await rows.first().locator(".antigravityQuotaPreview .usageMeterHead span").first().innerText() === "Gemini 4 Pro");
   check("Model aliases are deduplicated", await rows.first().getByText("Gemini 3.5 Flash Lite", { exact: true }).count() === 1);
   check("Additional models are collapsed with a bounded row height", await rows.first().locator(".usageMeter:visible").count() === 2 && (await rows.first().boundingBox()).height < 220);
   await page.screenshot({ path: `${output}/models-collapsed.png`, animations: "disabled" });

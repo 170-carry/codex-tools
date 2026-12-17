@@ -14,7 +14,8 @@ export function AntigravityQuota({ account }: { account: AntigravityAccount }) {
     return <div className="antigravityQuota"><span className="antigravityQuotaEmpty">—</span></div>;
   }
   const models = groups.every(group => group.windows.length === 1 && !group.windows[0].label);
-  const renderGroup = (group: typeof groups[number]) => <section className="antigravityQuotaGroup" key={group.name} aria-label={group.name}>
+  const renderGroup = (group: typeof groups[number], index: number) => <section className="antigravityQuotaGroup" key={`${group.name}-${index}`} aria-label={group.name}>
+    {!models && groups.length > 1 && <span className="antigravityQuotaName">{group.name}</span>}
     <div className={`antigravityQuotaWindows${models ? " isModel" : ""}`}>
       {group.windows.map((window, index) => {
         const weekly = window.label === "weekly" || window.label === "1w";
