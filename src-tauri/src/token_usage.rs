@@ -12,6 +12,7 @@ use std::io::Seek;
 use std::io::SeekFrom;
 use std::path::Path;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::OnceLock;
 use std::time::SystemTime;
@@ -48,7 +49,7 @@ const SESSION_EXPORT_LIMIT: usize = 500;
 const TOKEN_USAGE_TAIL_SIGNATURE_BYTES: u64 = 128;
 const FORK_MATCH_RESYNC_WINDOW: usize = 32;
 const FORK_MATCH_ANCHOR_RECORDS: usize = 4;
-const COST_ANALYTICS_CACHE_VERSION: u8 = 12;
+const COST_ANALYTICS_CACHE_VERSION: u8 = 13;
 const COST_SOURCE_LOCAL: &str = "local_estimate";
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq, Hash)]
@@ -405,7 +406,9 @@ fn build_codex_token_usage_snapshot(
         .iter()
         .map(|file| LineageNode {
             thread_id: &file.session_id,
-            history_parent_id: file.parent_session_id.as_deref(),
+            history_parent_id: file
+                .responses
+                .legacy_parent(file.parent_session_id.as_deref()),
             agent_parent_id: file.parent_thread_id.as_deref(),
             identity_trusted: file.identity_trusted,
             record_hashes: &file.record_hashes,
@@ -866,7 +869,7 @@ where
     );
 
     let last_7d_date_range = previous_complete_local_date_range(now);
-    let heatmap_start = now.saturating_sub(7 * DAY_SECONDS);
+    let budget_start = now.saturating_sub(7 * DAY_SECONDS);
     let mut parsed_files = sources
         .iter()
         .filter_map(|(path, _)| {
@@ -928,15 +931,15 @@ where
                 last_7d.add(&event.total);
                 last_7d_cost_usd += event.cost_usd;
             }
-            if event.timestamp >= heatmap_start {
+            if event.timestamp >= budget_start {
                 budget_period_cost_usd += event.cost_usd;
-                if let Some(bucket_key) = heatmap_bucket_key(event.timestamp) {
-                    if let Some(bucket) = heatmap.get_mut(&bucket_key) {
-                        bucket.calls += 1;
-                        bucket.tokens = bucket.tokens.saturating_add(event.total.total_tokens);
-                        bucket.cost_usd += event.cost_usd;
-                    }
-                }
+            }
+            if let Some(bucket) =
+                heatmap_bucket_key(event.timestamp).and_then(|k| heatmap.get_mut(&k))
+            {
+                bucket.calls += 1;
+                bucket.tokens = bucket.tokens.saturating_add(event.total.total_tokens);
+                bucket.cost_usd += event.cost_usd;
             }
 
             let prompt_entry = prompts
@@ -1091,6 +1094,64 @@ pub(crate) fn serialize_codex_cost_analytics_export(
     }
 }
 
+/// A rollout can mirror the same usage in token_count and token_usage_record.
+/// Prefer the owning thread's per-response records when available. Legacy
+/// sessions continue to use cumulative deltas and fork prefix matching.
+#[derive(Debug, Default, Clone)]
+struct ResponseUsage {
+    // Analytics clones parsed events on every refresh. Share the index until the next append.
+    ids: Arc<HashSet<String>>,
+    total: CodexTokenTotals,
+}
+
+impl ResponseUsage {
+    fn active(&self) -> bool {
+        !self.ids.is_empty()
+    }
+
+    fn parse_event(
+        &mut self,
+        root: &Value,
+        owner: &str,
+        timestamp: i64,
+        record_index: usize,
+    ) -> Option<ParsedTokenEvent> {
+        if root.get("type")?.as_str()? != "token_usage_record" {
+            return if self.active() {
+                None
+            } else {
+                parse_token_event_root(root, Some(timestamp), record_index)
+            };
+        }
+
+        let payload = root.get("payload")?;
+        if payload.get("thread_id")?.as_str()? != owner {
+            return None;
+        }
+        let id = payload.get("response_id")?.as_str()?;
+        let usage = parse_token_totals(payload.get("usage")?)?;
+        if id.is_empty() || usage.is_empty() || !Arc::make_mut(&mut self.ids).insert(id.to_owned())
+        {
+            return None;
+        }
+
+        // Reconstruct an owner-only cumulative series for the existing delta logic.
+        self.total.add(&usage);
+        Some(ParsedTokenEvent {
+            record_index,
+            timestamp,
+            duration_ms: None,
+            last: Some(usage),
+            total: Some(self.total.clone()),
+        })
+    }
+
+    // Only legacy counters require matching a copied prefix against a parent.
+    fn legacy_parent<'a>(&self, parent: Option<&'a str>) -> Option<&'a str> {
+        parent.filter(|_| !self.active())
+    }
+}
+
 #[derive(Debug, Clone)]
 struct ParsedTokenSessionFile {
     session_id: String,
@@ -1102,6 +1163,7 @@ struct ParsedTokenSessionFile {
     identity_trusted: bool,
     header_checked: bool,
     record_hashes: Vec<u64>,
+    responses: ResponseUsage,
     events: Vec<ParsedTokenEvent>,
     latest_session: Option<CodexTokenSessionUsage>,
     /// Millisecond timestamp of the latest turn start or response, carried
@@ -1117,6 +1179,7 @@ struct ParsedAnalyticsSessionFile {
     parent_thread_id: Option<String>,
     identity_trusted: bool,
     record_hashes: Vec<u64>,
+    responses: ResponseUsage,
     events: Vec<AnalyticsTokenEvent>,
     prompt_keys: Vec<String>,
 }
@@ -1184,6 +1247,7 @@ impl AnalyticsFileState {
                 parent_thread_id: None,
                 identity_trusted: false,
                 record_hashes: Vec::new(),
+                responses: ResponseUsage::default(),
                 events: Vec::new(),
                 prompt_keys: Vec::new(),
             },
@@ -1301,23 +1365,43 @@ impl PromptAccumulator {
     }
 }
 
+fn compressed_rollout(path: &Path) -> bool {
+    path.file_name()
+        .and_then(|n| n.to_str())
+        .is_some_and(|s| s.ends_with(".jsonl.zst"))
+}
+
+fn read_rollout(
+    path: &Path,
+    length: u64,
+    parse: impl FnOnce(&mut dyn BufRead) -> Result<(), String>,
+) -> Result<u64, String> {
+    let file = fs::File::open(path).map_err(|error| format!("读取 Codex 日志失败: {error}"))?;
+    let mut reader = BufReader::new(file);
+    // Offsets and tail signatures use on-disk bytes, including for concatenated zstd frames.
+    let mut bounded = Read::by_ref(&mut reader).take(length);
+    if compressed_rollout(path) {
+        let decoder = zstd::stream::read::Decoder::with_buffer(bounded)
+            .map_err(|error| format!("读取压缩日志失败: {error}"))?;
+        parse(&mut BufReader::with_capacity(128 * 1024, decoder))?;
+    } else {
+        parse(&mut bounded)?;
+    }
+    reader
+        .stream_position()
+        .map_err(|error| format!("读取 Codex 日志位置失败: {error}"))
+}
+
 fn parse_cost_analytics_session_file(path: &Path) -> Result<CachedCostAnalyticsFile, String> {
     let source_metadata =
         fs::metadata(path).map_err(|error| format!("读取 Codex 日志元数据失败: {error}"))?;
     let captured_length = source_metadata.len();
     let modified_at = source_metadata.modified().ok();
-    let file = fs::File::open(path).map_err(|error| format!("读取 Codex 日志失败: {error}"))?;
-    let mut reader = BufReader::new(file);
     let mut state = AnalyticsFileState::new(path);
-    {
-        let mut bounded_reader = Read::by_ref(&mut reader).take(captured_length);
-        parse_cost_analytics_lines(&mut bounded_reader, &mut state)?;
-    }
+    let parsed_length = read_rollout(path, captured_length, |reader| {
+        parse_cost_analytics_lines(reader, &mut state)
+    })?;
     state.refresh_session_summary();
-
-    let parsed_length = reader
-        .stream_position()
-        .map_err(|error| format!("读取成本分析日志位置失败: {error}"))?;
     let tail_signature = log_tail_signature(path, parsed_length)?;
 
     Ok(CachedCostAnalyticsFile {
@@ -1336,7 +1420,7 @@ fn append_cost_analytics_session_file(
     cached: &mut CachedCostAnalyticsFile,
 ) -> Result<bool, String> {
     let parsed_length = cached.fingerprint.length;
-    if source_fingerprint.length <= parsed_length {
+    if compressed_rollout(path) || source_fingerprint.length <= parsed_length {
         return Ok(false);
     }
     if parsed_length > 0 && cached.tail_signature.last() != Some(&b'\n') {
@@ -1371,7 +1455,18 @@ fn append_cost_analytics_session_file(
     Ok(true)
 }
 
-fn parse_cost_analytics_lines<R: BufRead>(
+// Skip large tool results in the compact wire format. Other field orders
+// fall through to the normal parser, including user messages.
+fn is_tool_output(line: &str) -> bool {
+    let prefix = &line.as_bytes()[..line.len().min(256)];
+    memchr::memmem::find(
+        prefix,
+        br#","type":"response_item","payload":{"type":"function_call_output""#,
+    )
+    .is_some()
+}
+
+fn parse_cost_analytics_lines<R: BufRead + ?Sized>(
     reader: &mut R,
     state: &mut AnalyticsFileState,
 ) -> Result<(), String> {
@@ -1390,6 +1485,9 @@ fn parse_cost_analytics_lines<R: BufRead>(
         if is_header {
             state.header_checked = true;
         }
+        if state.parsed.responses.active() && is_tool_output(&line) {
+            continue;
+        }
         let root = match serde_json::from_str::<Value>(&line) {
             Ok(root) => root,
             Err(_) => continue,
@@ -1399,7 +1497,9 @@ fn parse_cost_analytics_lines<R: BufRead>(
             .and_then(Value::as_str)
             .and_then(parse_timestamp);
         let record_index = state.parsed.record_hashes.len();
-        state.parsed.record_hashes.push(fast_record_hash(&line));
+        if !state.parsed.responses.active() {
+            state.parsed.record_hashes.push(fast_record_hash(&line));
+        }
         let root_type = root.get("type").and_then(Value::as_str).unwrap_or_default();
         let payload = root.get("payload").unwrap_or(&Value::Null);
 
@@ -1469,23 +1569,28 @@ fn parse_cost_analytics_lines<R: BufRead>(
             continue;
         }
 
-        if root_type != "event_msg"
-            || payload.get("type").and_then(Value::as_str) != Some("token_count")
-        {
-            continue;
-        }
-
         let Some(timestamp) = timestamp else {
             continue;
         };
-        let Some(info) = payload.get("info") else {
+        let was_legacy = !state.parsed.responses.active();
+        let Some(event) = state.parsed.responses.parse_event(
+            &root,
+            &state.parsed.session.session_id,
+            timestamp,
+            record_index,
+        ) else {
             continue;
         };
-        let last = parse_local_token_event_usage(info);
-        let cumulative_total = info.get("total_token_usage").and_then(parse_token_totals);
-        if last.is_none() && cumulative_total.is_none() {
-            continue;
+        if state.parsed.responses.active() {
+            if was_legacy {
+                state.parsed.events.clear();
+            }
+            if let Some(model) = payload.get("model").and_then(Value::as_str) {
+                state.current_model = model.to_string();
+            }
         }
+        let last = event.last;
+        let cumulative_total = event.total;
         let provisional_usage = last
             .clone()
             .or_else(|| cumulative_total.clone())
@@ -1553,7 +1658,9 @@ fn apply_analytics_lineage_ownership(
         .iter()
         .map(|file| LineageNode {
             thread_id: &file.session.session_id,
-            history_parent_id: file.session.parent_session_id.as_deref(),
+            history_parent_id: file
+                .responses
+                .legacy_parent(file.session.parent_session_id.as_deref()),
             agent_parent_id: file.parent_thread_id.as_deref(),
             identity_trusted: file.identity_trusted,
             record_hashes: &file.record_hashes,
@@ -1715,8 +1822,6 @@ fn parse_token_session_file(path: &Path) -> Result<CachedTokenUsageFile, String>
         fs::metadata(path).map_err(|error| format!("读取 Codex 日志元数据失败: {error}"))?;
     let captured_length = source_metadata.len();
     let modified_at = source_metadata.modified().ok();
-    let file = fs::File::open(path).map_err(|error| format!("读取 Codex 日志失败: {error}"))?;
-    let mut reader = BufReader::new(file);
     let filename_session_id = session_id_from_rollout_filename(path);
     let fallback_session_id = filename_session_id.clone().unwrap_or_else(|| {
         path.file_stem()
@@ -1734,18 +1839,15 @@ fn parse_token_session_file(path: &Path) -> Result<CachedTokenUsageFile, String>
         identity_trusted: false,
         header_checked: false,
         record_hashes: Vec::new(),
+        responses: ResponseUsage::default(),
         events: Vec::new(),
         latest_session: None,
         response_boundary_ms: None,
     };
 
-    {
-        let mut bounded_reader = Read::by_ref(&mut reader).take(captured_length);
-        parse_token_session_lines(&mut bounded_reader, &mut parsed)?;
-    }
-    let parsed_length = reader
-        .stream_position()
-        .map_err(|error| format!("读取 Codex 日志位置失败: {error}"))?;
+    let parsed_length = read_rollout(path, captured_length, |reader| {
+        parse_token_session_lines(reader, &mut parsed)
+    })?;
     let tail_signature = log_tail_signature(path, parsed_length)?;
 
     Ok(CachedTokenUsageFile {
@@ -1767,7 +1869,7 @@ fn append_token_session_file(
     cached: &mut CachedTokenUsageFile,
 ) -> Result<bool, String> {
     let parsed_length = cached.fingerprint.length;
-    if source_fingerprint.length <= parsed_length {
+    if compressed_rollout(path) || source_fingerprint.length <= parsed_length {
         return Ok(false);
     }
     if parsed_length > 0 && cached.tail_signature.last() != Some(&b'\n') {
@@ -1802,7 +1904,7 @@ fn append_token_session_file(
     Ok(true)
 }
 
-fn parse_token_session_lines<R: BufRead>(
+fn parse_token_session_lines<R: BufRead + ?Sized>(
     reader: &mut R,
     parsed: &mut ParsedTokenSessionFile,
 ) -> Result<(), String> {
@@ -1822,7 +1924,9 @@ fn parse_token_session_lines<R: BufRead>(
             parsed.header_checked = true;
         }
         let record_index = parsed.record_hashes.len();
-        parsed.record_hashes.push(fast_record_hash(&line));
+        if !parsed.responses.active() {
+            parsed.record_hashes.push(fast_record_hash(&line));
+        }
 
         if let Some(metadata) = is_header
             .then(|| parse_session_metadata_line(&line))
@@ -1849,13 +1953,25 @@ fn parse_token_session_lines<R: BufRead>(
             }
             continue;
         }
+        if parsed.responses.active() && is_tool_output(&line) {
+            continue;
+        }
         if is_response_boundary_line(&line) {
             if let Some(timestamp_ms) = line_timestamp_ms(&line) {
                 parsed.response_boundary_ms = Some(timestamp_ms);
             }
             continue;
         }
-        if let Some(mut event) = parse_token_event_line_at(&line, record_index) {
+        let was_legacy = !parsed.responses.active();
+        if let Some(mut event) = parse_token_event_line_at(
+            &line,
+            record_index,
+            &parsed.session_id,
+            &mut parsed.responses,
+        ) {
+            if was_legacy && parsed.responses.active() {
+                parsed.events.clear();
+            }
             if let Some(timestamp_ms) = line_timestamp_ms(&line) {
                 event.duration_ms = response_duration_ms(parsed.response_boundary_ms, timestamp_ms);
                 parsed.response_boundary_ms = Some(timestamp_ms);
@@ -2151,7 +2267,10 @@ fn normalize_record_for_fork_match(root: &mut Value) {
 }
 
 fn session_id_from_rollout_filename(path: &Path) -> Option<String> {
-    let stem = path.file_stem()?.to_str()?;
+    let file = path.file_name()?.to_str()?;
+    let stem = file
+        .strip_suffix(".jsonl.zst")
+        .or_else(|| file.strip_suffix(".jsonl"))?;
     let candidate = stem.get(stem.len().checked_sub(36)?..)?;
     let bytes = candidate.as_bytes();
     if bytes.len() == 36
@@ -2171,19 +2290,25 @@ fn session_id_from_rollout_filename(path: &Path) -> Option<String> {
 
 #[cfg(test)]
 fn parse_token_event_line(line: &str) -> Option<ParsedTokenEvent> {
-    parse_token_event_line_at(line, 0)
+    parse_token_event_line_at(line, 0, "", &mut ResponseUsage::default())
 }
 
-fn parse_token_event_line_at(line: &str, record_index: usize) -> Option<ParsedTokenEvent> {
-    // Most rollout lines are prompts, tool output, or UI events. Avoid allocating a
-    // full serde_json::Value for them before checking for the one event this view uses.
-    if !line.contains("\"token_count\"") {
+fn parse_token_event_line_at(
+    line: &str,
+    record_index: usize,
+    owner: &str,
+    responses: &mut ResponseUsage,
+) -> Option<ParsedTokenEvent> {
+    // Most lines are tool output or prompts. Only parse candidate usage records.
+    if !line.contains("\"token_usage_record\"")
+        && (responses.active() || !line.contains("\"token_count\""))
+    {
         return None;
     }
     let mut root = serde_json::from_str::<Value>(line).ok()?;
     let timestamp = parse_timestamp(root.get("timestamp")?.as_str()?)?;
     normalize_record_for_fork_match(&mut root);
-    parse_token_event_root(&root, Some(timestamp), record_index)
+    responses.parse_event(&root, owner, timestamp, record_index)
 }
 
 fn parse_token_event_root(
@@ -2641,7 +2766,10 @@ fn collect_jsonl_files(path: &Path, files: &mut Vec<PathBuf>, failed_path_count:
     };
 
     if metadata.is_file() {
-        if path.extension().and_then(|value| value.to_str()) == Some("jsonl") {
+        // Compression can briefly leave both names in the same directory.
+        if path.extension().and_then(|value| value.to_str()) == Some("jsonl")
+            || (compressed_rollout(path) && !path.with_extension("").is_file())
+        {
             files.push(path.to_path_buf());
         }
         return;
@@ -2817,6 +2945,159 @@ mod tests {
             "payload": payload,
         })
         .to_string()
+    }
+
+    fn response_line(owner: &str, id: &str, input: u64) -> String {
+        serde_json::json!({
+            "timestamp": "2026-10-26T20:01:00Z",
+            "type": "token_usage_record",
+            "payload": {
+                "thread_id": owner, "response_id": id, "model": "gpt-5.5",
+                "usage": {
+                    "input_tokens": input, "cached_input_tokens": 4,
+                    "output_tokens": 5, "reasoning_output_tokens": 2, "total_tokens": input + 5
+                },
+                "thread_token_usage": {"total_tokens": 9999999}
+            }
+        })
+        .to_string()
+    }
+
+    #[test]
+    fn compressed_rollouts_reuse_cache_and_reparse_growing_frames() {
+        let root = unique_temp_dir();
+        fs::create_dir_all(&root).unwrap();
+        let owner = "12121212-3456-7890-1234-123456789abc";
+        let path = root.join(format!("rollout-{owner}.jsonl.zst"));
+        let now = parse_timestamp("2026-10-27T02:00:00Z").unwrap();
+        let header = session_meta_line("2026-10-26T19:00:00Z", owner, None, "/tmp/test", "gpt-5");
+        let first = format!("{header}\n{}\n", response_line(owner, "r1", 95));
+        let second = format!("{}\n", response_line(owner, "r2", 45));
+        fs::write(&path, zstd::encode_all(first.as_bytes(), 1).unwrap()).unwrap();
+        assert_eq!(
+            session_id_from_rollout_filename(&path).as_deref(),
+            Some(owner)
+        );
+
+        let roots = std::slice::from_ref(&root);
+        let mut tokens = TokenUsageCache::default();
+        let mut costs = CostAnalyticsCache::default();
+        let mut check_totals = |expected| {
+            let usage = scan_codex_token_usage_roots_with_cache(roots, now, &mut tokens);
+            let analytics =
+                scan_codex_cost_analytics_roots_with_cache(roots, now, None, &mut costs, |_| {});
+            assert_eq!(usage.source_path_count, 1);
+            assert_eq!(analytics.source_path_count, 1);
+            assert_eq!(usage.last_24h.total_tokens, expected);
+            assert_eq!(usage.last_24h, analytics.total);
+            costs.last_scan
+        };
+        check_totals(100);
+        assert_eq!(check_totals(100).reused_files, 1);
+        fs::OpenOptions::new()
+            .append(true)
+            .open(&path)
+            .unwrap()
+            .write_all(&zstd::encode_all(second.as_bytes(), 1).unwrap())
+            .unwrap();
+        assert_eq!(check_totals(150).reparsed_files, 1);
+
+        // Prefer the live file when both forms exist, then resume ordinary append scans.
+        let live = path.with_extension("");
+        fs::write(&live, format!("{first}{second}")).unwrap();
+        check_totals(150);
+        let mut writer = fs::OpenOptions::new().append(true).open(&live).unwrap();
+        writeln!(writer, "{}", response_line(owner, "r2", 45)).unwrap();
+        writeln!(writer, "{}", response_line(owner, "r3", 45)).unwrap();
+        drop(writer);
+        assert_eq!(check_totals(200).appended_files, 1);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn owned_responses_exclude_mirrors_duplicates_and_replayed_parent_usage() {
+        let root = unique_temp_dir();
+        fs::create_dir_all(&root).unwrap();
+        let now = parse_timestamp("2026-10-27T02:00:00Z").unwrap();
+        let rows = [
+            session_meta_line(
+                "2026-10-26T19:00:00Z",
+                "child",
+                Some("parent"),
+                "/tmp/test",
+                "gpt-5",
+            ),
+            response_line("parent", "r0", 3000),
+            event_line("2026-10-26T19:59:00Z", 3005, 3005),
+            response_line("child", "r1", 95),
+            event_line("2026-10-26T20:01:01Z", 3105, 100),
+            response_line("child", "r1", 95),
+            response_line("child", "r2", 45),
+        ];
+        fs::write(root.join("rollout-child.jsonl"), rows.join("\n")).unwrap();
+        let roots = std::slice::from_ref(&root);
+        let usage = scan_codex_token_usage_roots(roots, now);
+        let analytics = scan_codex_cost_analytics_roots_with_progress(roots, now, None, |_| {});
+        assert_eq!(
+            usage.unresolved_fork_count + analytics.unresolved_fork_count,
+            0
+        );
+        assert_eq!(usage.event_count, 2);
+        assert_eq!(analytics.event_count, 2);
+        assert_eq!(usage.last_24h.total_tokens, 150);
+        assert_eq!(usage.last_24h.cached_input_tokens, 8);
+        assert_eq!(usage.last_24h, analytics.total);
+        assert_eq!(analytics.sessions[0].model, "gpt-5.5");
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn historical_activity_counts_legacy_compressed_logs_outside_the_budget_window() {
+        let root = unique_temp_dir();
+        fs::create_dir_all(&root).unwrap();
+        let timestamp = "2026-04-28T05:00:00Z";
+        let data = [
+            session_meta_line(timestamp, "legacy", None, "/tmp/test", "gpt-5.5"),
+            event_line(timestamp, 200, 200),
+        ]
+        .join("\n");
+        fs::write(
+            root.join("rollout-legacy.jsonl.zst"),
+            zstd::encode_all(data.as_bytes(), 1).unwrap(),
+        )
+        .unwrap();
+        let roots = std::slice::from_ref(&root);
+        let at = parse_timestamp(timestamp).unwrap();
+        assert_eq!(
+            scan_codex_token_usage_roots(roots, at)
+                .last_24h
+                .total_tokens,
+            200
+        );
+        let old = scan_codex_cost_analytics_roots_with_progress(
+            roots,
+            at + 45 * DAY_SECONDS,
+            None,
+            |_| {},
+        );
+        assert_eq!(old.heatmap.iter().map(|b| b.tokens).sum::<u64>(), 200);
+        assert_eq!(old.last_7d.total_tokens, 0);
+        assert_eq!(old.budget_period_cost_usd, 0.0);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn bad_zstd_is_reported_in_both_scans() {
+        let root = unique_temp_dir();
+        fs::create_dir_all(&root).unwrap();
+        fs::write(root.join("rollout-invalid.jsonl.zst"), b"bad frame").unwrap();
+        let roots = std::slice::from_ref(&root);
+        assert_eq!(scan_codex_token_usage_roots(roots, 1).failed_path_count, 1);
+        assert_eq!(
+            scan_codex_cost_analytics_roots_with_progress(roots, 1, None, |_| {}).failed_path_count,
+            1
+        );
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

@@ -30,6 +30,8 @@ export function AnalyticsOverview({
     }
     return values;
   }, [analytics?.heatmap, metric, weekday]);
+  // Session details are capped for export. Project counts cover every scanned session.
+  const sessionCount = analytics?.projects.reduce((sum, project) => sum + project.sessionCount, 0);
   const peak = Math.max(...hours, 1);
   const valueText = (value: number) =>
     metric === "costUsd"
@@ -67,7 +69,7 @@ export function AnalyticsOverview({
         <div className="analyticsMetric analyticsMetricStatic">
           <span>{ui.sessions}</span>
           <strong>
-            {analytics ? formatNumber(analytics.sessions.length, locale) : "—"}
+            {sessionCount === undefined ? "—" : formatNumber(sessionCount, locale)}
           </strong>
         </div>
       </div>

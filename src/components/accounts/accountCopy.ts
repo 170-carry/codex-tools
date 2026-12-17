@@ -20,6 +20,7 @@ export function getUiCopy(locale: string): UiCopy {
       fiveHourUsage: "5 小时额度",
       weekUsage: "每周额度",
       remainingSuffix: (value) => `剩余 ${value}`,
+      usedSuffix: (value) => `已用 ${value}`,
       resetTime: "重置时间",
       resetCreditsTitle: "重置卡",
       resetCreditsAvailable: (count) =>
@@ -67,6 +68,7 @@ export function getUiCopy(locale: string): UiCopy {
     fiveHourUsage: "5-hour quota",
     weekUsage: "Weekly quota",
     remainingSuffix: (value) => `${value} remaining`,
+    usedSuffix: (value) => `${value} used`,
     resetTime: "Reset time",
     resetCreditsTitle: "Reset cards",
     resetCreditsAvailable: (count) =>

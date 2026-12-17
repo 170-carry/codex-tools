@@ -42,6 +42,7 @@ export type UiCopy = {
   fiveHourUsage: string;
   weekUsage: string;
   remainingSuffix: (value: string) => string;
+  usedSuffix: (value: string) => string;
   resetTime: string;
   resetCreditsTitle: string;
   resetCreditsAvailable: (count: number | null) => string;
