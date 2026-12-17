@@ -42,6 +42,8 @@ mod upstream_http;
 #[path = "proxy_service/agy/mod.rs"]
 mod agy;
 #[cfg(feature = "desktop")]
+pub(crate) use agy::warmup as warmup_agy;
+#[cfg(feature = "desktop")]
 pub(crate) use codex_binding::{
     bind_codex_to_api_proxy_internal, sync_bound_codex_catalog_internal,
 };

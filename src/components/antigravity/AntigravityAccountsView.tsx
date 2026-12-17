@@ -10,6 +10,7 @@ import { AccountsWorkspace } from "../ui/AccountsWorkspace";
 import { AccountOverview } from "../ui/AccountOverview";
 import { UtilityDialog } from "../workspace/UtilityDialog";
 import { AntigravityAccountRow } from "./AntigravityAccountRow";
+import { AntigravityWarmupDialog } from "./AntigravityWarmupDialog";
 import { AntigravityImportDialog } from "./AntigravityImportDialog";
 import { useAntigravityAccounts } from "./useAntigravityAccounts";
 import type { AntigravityAccount, AntigravityAccounts } from "./types";
@@ -22,12 +23,13 @@ export function AntigravityAccountsView({ refreshKey }: { refreshKey: number }) 
   const ct = claudeText(locale);
   const { data, setData, error, setError, busy, setBusy, refreshing, load } = useAntigravityAccounts(refreshKey);
   const [query, setQuery] = useState("");
+  const [warmup, setWarmup] = useState(false);
   const [adding, setAdding] = useState(false);
   const [deleting, setDeleting] = useState<AntigravityAccount | null>(null);
   const [notice, setNotice] = useState("");
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || adding || deleting || busy) return;
+      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || warmup || adding || deleting || busy) return;
       const key = event.key.toLowerCase();
       if (key === "n") { event.preventDefault(); setAdding(true); }
       if (key === "r") { event.preventDefault(); void load(); }
@@ -35,7 +37,7 @@ export function AntigravityAccountsView({ refreshKey }: { refreshKey: number }) 
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [adding, deleting, busy, load]);
+  }, [adding, deleting, busy, load, warmup]);
 
   const run = async (command: string, accountId: string) => {
     setBusy(true); setError(""); setNotice("");
@@ -59,7 +61,9 @@ export function AntigravityAccountsView({ refreshKey }: { refreshKey: number }) 
     ]} />}>
     <section className="accountListPanel">
       <header className="accountToolbar"><SearchField className="accountSearch" data-antigravity-search value={query} onValueChange={setQuery} aria-label={at("Search Antigravity accounts")} placeholder={ct("Search accounts / email")} />
-        <div className="accountToolbarActions"><button type="button" className="ghost" disabled={refreshing} onClick={() => void load()}>{refreshing ? ct("Refreshing…") : ct("Refresh all")}</button><button className="primary" type="button" disabled={busy} onClick={() => setAdding(true)}>＋ {ct("Add account")}</button></div>
+        <div className="accountToolbarActions">
+          <button type="button" className="ghost" onClick={() => setWarmup(true)}>{at("Scheduled warm-up")}</button>
+          <button type="button" className="ghost" disabled={refreshing} onClick={() => void load()}>{refreshing ? ct("Refreshing…") : ct("Refresh all")}</button><button className="primary" type="button" disabled={busy} onClick={() => setAdding(true)}>＋ {ct("Add account")}</button></div>
       </header>
       {error && <p role="alert" className="uiFormMessage isError">{error}</p>}
       {notice && <p role="status" className="uiInlineNotice">{notice}</p>}
@@ -69,6 +73,7 @@ export function AntigravityAccountsView({ refreshKey }: { refreshKey: number }) 
       {!accounts.length && <div className="emptyState accountEmptyState"><h3>{data.accounts.length ? ct("No matching accounts") : at("Add your first Antigravity account")}</h3>{!data.accounts.length && <button type="button" className="primary" disabled={busy} onClick={() => setAdding(true)}>{ct("Add account")}</button>}</div>}
     </section>
     </AccountsWorkspace>
+    <Presence present={warmup}>{warmup && <AntigravityWarmupDialog onClose={() => setWarmup(false)} />}</Presence>
     <Presence present={adding}>{adding && <AntigravityImportDialog onClose={() => setAdding(false)} onSaved={next => { setData(next); setAdding(false); void load(false); }} />}</Presence>
     <Presence present={!!deleting}>{deleting && <UtilityDialog role="alertdialog" title={ct("Delete saved account?")} description={deleting.label} closeLabel={ct("Close")} onClose={() => setDeleting(null)} dismissible={!busy} showClose={false}
       actions={<><button type="button" className="ghost" disabled={busy} onClick={() => setDeleting(null)}>{ct("Cancel")}</button><button type="button" className="danger" disabled={busy} onClick={() => void run("antigravity_delete_account", deleting.id)}>{ct("Delete")}</button></>}>

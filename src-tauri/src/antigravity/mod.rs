@@ -8,6 +8,7 @@ mod oauth;
 mod quota;
 mod quota_commands;
 mod store;
+pub(crate) mod warmup;
 
 pub use commands::*;
 pub use quota_commands::*;

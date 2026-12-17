@@ -1,4 +1,17 @@
 const translations = {
+  "Scheduled warm-up": ["定时唤醒", "定期ウォームアップ", "예약 워밍업", "Прогрев по расписанию"],
+  "Daily warm-up": ["每天唤醒", "毎日実行", "매일 실행", "Ежедневно"],
+  "Local time": ["本地时间", "現地時刻", "현지 시간", "Местное время"],
+  "Save": ["保存", "保存", "저장", "Сохранить"],
+  "While Codex Tools is running, send one short request each day using the current agy CLI login and default model. This uses quota.": [
+    "Codex Tools 运行时，每天用 agy CLI 当前登录的账号和默认模型发送一次简短请求，会消耗额度。",
+    "Codex Tools の起動中、毎日 agy CLI の現在のアカウントと既定のモデルで短いリクエストを 1 回送信します。利用枠を消費します。",
+    "Codex Tools 실행 중 매일 agy CLI의 현재 계정과 기본 모델로 짧은 요청을 한 번 보냅니다. 할당량이 소모됩니다.",
+    "Пока Codex Tools запущен, раз в день отправляется короткий запрос через текущий аккаунт и модель по умолчанию в agy CLI. Расходуется квота."
+  ],
+  "Request started": ["已发起请求", "リクエスト開始", "요청 시작", "Запрос начат"],
+  "Request completed": ["请求已完成", "リクエスト完了", "요청 완료", "Запрос выполнен"],
+  "Request failed. Check agy login.": ["请求失败，请检查 agy 安装及登录状态", "失敗しました。agy のログインを確認してください。", "요청 실패. agy 로그인을 확인하세요.", "Ошибка запроса. Проверьте вход в agy."],
   "Location unavailable": ["地区不可用", "地域が対象外です", "지원하지 않는 지역", "Регион не поддерживается"],
   "Account unavailable": ["账号不可用", "アカウントを利用できません", "계정 사용 불가", "Аккаунт недоступен"],
   "Login required": ["需要登录", "ログインが必要です", "로그인 필요", "Требуется вход"],

@@ -23,6 +23,7 @@ export function createAntigravityMockBackend() {
   });
   data.accounts[0].nativeAuth = auth();
   applyQuota();
+  let warmupMinute: number | null = null;
   let serial = 0;
   const pending = new Map<string, { resolve: (value: AntigravityAccounts) => void; reject: (reason: Error) => void }>();
   Object.assign(window, {
@@ -35,6 +36,10 @@ export function createAntigravityMockBackend() {
     },
   });
   return (command: string, payload?: Record<string, unknown>): unknown => {
+    if (command === "antigravity_set_warmup") warmupMinute = payload?.minute as number | null;
+    if (command === "antigravity_get_warmup" || command === "antigravity_set_warmup") {
+      return { minute: warmupMinute, lastAttempt: null, completed: null };
+    }
     if (command === "antigravity_prepare_oauth") return { sessionId: `session-${++serial}`, url: "https://accounts.google.com/o/oauth2/v2/auth?state=preview" };
     if (command === "antigravity_complete_oauth") return new Promise<AntigravityAccounts>((resolve, reject) => pending.set(String(payload?.sessionId), { resolve, reject }));
     if (command === "antigravity_cancel_oauth") {

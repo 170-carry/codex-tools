@@ -3227,6 +3227,7 @@ pub fn run() {
         .setup(|app| {
             utils::prepare_process_path();
             claude::start_maintenance(app.handle().clone());
+            antigravity::warmup::start(app.handle().clone());
             window_state::restore(app.handle());
 
             if cfg!(debug_assertions) {
@@ -3288,6 +3289,8 @@ pub fn run() {
             authorization_apps::open_authorization_url,
             claude::claude_list_accounts,
             antigravity::antigravity_list_accounts,
+            antigravity::warmup::antigravity_get_warmup,
+            antigravity::warmup::antigravity_set_warmup,
             antigravity::antigravity_refresh_quota,
             antigravity::antigravity_prepare_oauth,
             antigravity::antigravity_complete_oauth,

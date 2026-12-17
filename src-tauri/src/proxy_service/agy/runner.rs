@@ -32,7 +32,7 @@ impl Turn {
     pub(super) async fn start(
         binary: &Path,
         cwd: &Path,
-        model: &str,
+        model: Option<&str>,
         prompt: &str,
         compact: bool,
     ) -> Result<Self, String> {
@@ -43,8 +43,6 @@ impl Turn {
                 "stream-json",
                 "--output-format",
                 "stream-json",
-                "--model",
-                model,
                 "--disable-slash-commands",
             ])
             .current_dir(cwd)
@@ -56,6 +54,9 @@ impl Turn {
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .kill_on_drop(true);
+        if let Some(model) = model {
+            command.args(["--model", model]);
+        }
         if compact {
             command.args(["--mode", "plan"]);
         }
@@ -103,4 +104,57 @@ impl Turn {
             }
         }
     }
+}
+
+#[cfg(feature = "desktop")]
+pub(crate) async fn warmup(cwd: &Path) -> Result<(), String> {
+    let binary = executable().ok_or("agy CLI not found")?;
+    std::fs::create_dir_all(cwd).map_err(|error| error.to_string())?;
+    send_warmup(&binary, cwd).await
+}
+
+#[cfg(feature = "desktop")]
+async fn send_warmup(binary: &Path, cwd: &Path) -> Result<(), String> {
+    let mut turn = Turn::start(binary, cwd, None, "Reply only OK. Do not use tools.", true).await?;
+    loop {
+        let event = turn.next().await?;
+        if event["event"] == "result" {
+            return if event["result"]["status"] == "SUCCESS" {
+                Ok(())
+            } else {
+                Err("agy did not complete the warm-up request".into())
+            };
+        }
+    }
+}
+
+#[cfg(all(test, unix, feature = "desktop"))]
+#[tokio::test]
+async fn warmup_uses_cli_login_and_requires_a_successful_turn() {
+    use std::os::unix::fs::PermissionsExt;
+    let cwd = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+    std::fs::create_dir(&cwd).unwrap();
+    let binary = cwd.join("agy");
+    std::fs::write(
+        &binary,
+        r#"#!/bin/sh
+set -eu
+test -z "${GEMINI_API_KEY-}${GOOGLE_API_KEY-}${AGY_ADC_AUTH-}"
+case "$*" in *"--mode plan"*) ;; *) exit 2 ;; esac
+case "$*" in *"--model"*|*"--dangerously-skip-permissions"*) exit 3 ;; esac
+read -r prompt
+case "$prompt" in *"Reply only OK"*) ;; *) exit 4 ;; esac
+printf '{"event":"result","result":{"status":"%s"}}\n' "$(cat status)"
+"#,
+    )
+    .unwrap();
+    std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o700)).unwrap();
+    for status in ["SUCCESS", "ERROR"] {
+        std::fs::write(cwd.join("status"), status).unwrap();
+        assert_eq!(
+            send_warmup(&binary, &cwd).await.is_ok(),
+            status == "SUCCESS"
+        );
+    }
+    std::fs::remove_dir_all(cwd).unwrap();
 }

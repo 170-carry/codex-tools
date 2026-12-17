@@ -7,6 +7,8 @@ mod runner;
 pub(super) use catalog::{entries, names, routes};
 pub(super) use listener::bind;
 pub(super) use runner::executable;
+#[cfg(feature = "desktop")]
+pub(crate) use runner::warmup;
 #[cfg(test)]
 mod tests;
 
@@ -97,7 +99,7 @@ pub(super) async fn send(
     let model = payload["model"].as_str().unwrap();
     let requested = format!("{model}-{}", request::effort(payload));
     log_proxy_request_route(route);
-    let turn = runner::Turn::start(&local.0, &cwd, &requested, &prompt, compact)
+    let turn = runner::Turn::start(&local.0, &cwd, Some(&requested), &prompt, compact)
         .await
         .map_err(|error| json_error_response(StatusCode::BAD_GATEWAY, &error))?;
     let translated = response::translate(turn, model.to_owned(), requested, compact);
