@@ -1,6 +1,67 @@
 use super::*;
 
 #[test]
+fn astra_persistent_preserves_codex_wire_effort_and_configuration_updates() {
+    let update = json!({"type":"configuration_update", "reasoning":{"effort":"disabled"}});
+    let request = json!({
+        "model": "gpt-6.3-astra",
+        "input": [{"type":"additional_tools", "role":"developer", "tools":[]}, update],
+        "reasoning": {"effort":"disabled", "context":"all_turns"},
+        "stream": true
+    });
+    let (payload, stream) = normalize_openai_responses_request(request.clone()).unwrap();
+    assert!(stream);
+    assert_eq!(payload["reasoning"], request["reasoning"]);
+    assert_eq!(payload["input"][1], update);
+
+    let mut create = request.clone();
+    create["type"] = json!("response.create");
+    let ws = normalize_responses_websocket_create(&serde_json::to_vec(&create).unwrap()).unwrap();
+    assert_eq!(ws, payload);
+
+    let mut compact = request.clone();
+    compact["model"] = json!("gpt-6-3-astra-2026-12-13");
+    let compact = normalize_openai_compact_request(compact).unwrap();
+    assert_eq!(compact["reasoning"], request["reasoning"]);
+    assert_eq!(compact["input"][1], update);
+}
+
+#[test]
+fn persistent_wire_effort_is_specific_to_responses() {
+    assert!(convert_openai_chat_request_to_codex(&json!({
+        "model": "gpt-6.3-astra", "messages": [{"role":"user","content":"test"}],
+        "reasoning_effort": "disabled"
+    })).is_err());
+    let request = json!({"output_config": {"effort":"disabled"}, "thinking":{"type":"enabled"}});
+    assert_eq!(anthropic_reasoning_effort(request.as_object().unwrap()).unwrap(), "high");
+}
+
+#[test]
+fn persistent_requires_catalog_support_and_unrestricted_reasoning() {
+    for model in ["gpt-6.2-astra", "gpt-6-astra", "gpt-5.4", "unknown"] {
+        let request = json!({
+            "model": model, "input": [], "reasoning": {"effort": "disabled"}
+        });
+        assert!(normalize_openai_responses_request(request.clone()).is_err(), "{model}");
+        assert!(normalize_openai_compact_request(request).is_err(), "{model}");
+    }
+    let (payload, _) = normalize_openai_responses_request(json!({
+        "model": "gpt-6.3-astra", "input": [], "reasoning_effort": " Disabled "
+    })).unwrap();
+    assert_eq!(payload["reasoning"]["effort"], "disabled");
+    let mut key = ApiProxyKey::default();
+    assert!(ensure_api_proxy_key_allows_payload(&key, &payload).is_ok());
+    assert_eq!(
+        api_proxy_usage_metadata(&key, "/v1/responses", &payload).reasoning_effort.as_deref(),
+        Some("disabled")
+    );
+    key.allowed_reasoning_efforts = vec!["xhigh".into(), "max".into()];
+    assert!(ensure_api_proxy_key_allows_payload(&key, &payload).is_err());
+    key.allowed_reasoning_efforts = API_PROXY_REASONING_EFFORTS.iter().map(|s| s.to_string()).collect();
+    assert!(ensure_api_proxy_key_allows_payload(&key, &payload).is_ok());
+}
+
+#[test]
 fn astra_6_3_chat_preserves_the_model_and_key_restrictions() {
     let key = ApiProxyKey {
         allowed_models: vec!["gpt-6.3-astra".into()],
