@@ -23,7 +23,7 @@ export function createAntigravityMockBackend() {
   });
   data.accounts[0].nativeAuth = auth();
   applyQuota();
-  let warmupMinute: number | null = null;
+  let warmupMinute: number | null = 9 * 60;
   let serial = 0;
   const pending = new Map<string, { resolve: (value: AntigravityAccounts) => void; reject: (reason: Error) => void }>();
   Object.assign(window, {

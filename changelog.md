@@ -2,6 +2,18 @@
 
 ### Released
 
+- v3.3.3
+
+1. Antigravity 新增定时唤醒，默认开启，每天本地时间 09:00 执行。Codex Tools 运行时会通过当前登录的 agy CLI 账号发送一次简短请求，消耗额度。可在「Antigravity → 定时唤醒」修改时间或关闭。（#264）
+2. Antigravity 支持通过文件或粘贴凭据导入账号，以及单个和批量导出。导出文件包含登录凭据，请妥善保管。账号详情新增基于本地日志估算的 Token 用量和输出速度，额度列表优先展示较新的 Gemini 通用模型。（#261）
+3. 修复 Codex 压缩会话用量漏算和重复计数。小时分布覆盖全部已扫描记录，会话总数不再受 500 条明细限制。账号列表和详情的额度条显示剩余比例。（#262）
+4. 修复本地反代拒绝 Codex Persistent 模式请求的问题，保留模型和平台 Key 的推理权限限制。（#266）
+
+1. Antigravity daily warm-up is enabled by default at 09:00 local time. While Codex Tools is running, it sends one short request using the current agy CLI login. This consumes quota. Change the time or turn it off under Antigravity → Scheduled warm-up. (#264)
+2. Import Antigravity accounts from files or pasted credentials and export one or all accounts. Keep exports private because they contain credentials. Account details now estimate token usage and output speed from local logs. The quota preview prioritizes newer general-purpose Gemini models. (#261)
+3. Count compressed Codex sessions and remove duplicate usage. Hourly charts cover all scanned records, and session totals include sessions beyond the 500-row detail limit. Account quota bars show the remaining balance. (#262)
+4. Fix rejected Codex Persistent requests in the local proxy while respecting model and API key reasoning restrictions. (#266)
+
 - v3.3.2
 
 1. 修复使用 ChatGPT 账号时，API 反代列出 `gpt-6.3-astra` 却在请求时返回 `model_not_found` 的问题。离线模型目录现已包含 GPT-6.3 Astra。（#263）

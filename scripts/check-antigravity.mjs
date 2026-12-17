@@ -24,6 +24,18 @@ try {
   check("Per-account model quotas show remaining percentages and reset times", await rows.first().getByText("72%", { exact: true }).count() === 1 && await rows.first().locator(".usageMeter").count() === 2 && (await rows.first().innerText()).includes("重置"));
   check("Gemini tab excludes GPT and Claude quotas from mixed cached data", await page.locator(".antigravityQuotaGroup").count() === 2 && !/Claude|GPT|63%|18%/.test(await page.locator(".antigravityAccountsView").innerText()));
   check("Exhausted quota is shown as zero", await rows.nth(1).getByText("0%", { exact: true }).count() === 1);
+  await rows.first().getByRole("button", { name: "Personal", exact: true }).click();
+  const inspector = page.locator(".accountInspector");
+  await inspector.locator(".accountTpsHero").waitFor();
+  check("Usage details show all three time windows and measured speed", await inspector.locator(".accountTokenWindows b").count() === 3 && (await inspector.innerText()).includes("86.4"));
+  await page.screenshot({ path: `${output}/account-details.png`, animations: "disabled" });
+  await inspector.getByRole("button", { name: "关闭" }).click();
+  await inspector.waitFor({ state: "detached" });
+  await page.getByRole("button", { name: "导出全部" }).click();
+  await page.getByRole("status").filter({ hasText: "已导出账号" }).waitFor();
+  await rows.first().getByRole("button", { name: "Personal · 更多操作" }).click();
+  await page.getByRole("menuitem", { name: "导出账号" }).click();
+  check("Single and bulk exports invoke the export command", await page.evaluate(() => window.__previewCommands.filter(c => c === "antigravity_export_accounts").length === 2));
   check("Repeated explanatory copy is absent", !((await page.locator(".antigravityAccountsView").innerText()).includes("自动续期")));
   const warmup = page.getByRole("button", { name: "定时唤醒", exact: true });
   const daily = page.getByRole("switch", { name: "每天唤醒" });
@@ -31,8 +43,8 @@ try {
   const save = page.getByRole("button", { name: "保存", exact: true });
   await warmup.click();
   await page.waitForFunction(() => document.querySelector('[role="dialog"] [role="switch"]:enabled'));
-  check("Daily warm-up starts disabled", !await daily.isChecked() && await clock.isDisabled());
-  await daily.check();
+  check("Daily warm-up defaults to 09:00 local time", await daily.isChecked() && await clock.inputValue() === "09:00");
+  await page.screenshot({ path: `${output}/warmup-default.png`, animations: "disabled" });
   await clock.fill("07:35");
   await page.screenshot({ path: `${output}/warmup.png`, animations: "disabled" });
   await save.click();
@@ -121,6 +133,23 @@ try {
   await page.screenshot({ path: `${output}/models-collapsed.png`, animations: "disabled" });
   await rows.first().locator("summary").click();
   check("All unique models remain available on expansion", await rows.first().locator(".usageMeter:visible").count() === 5);
+  for (const method of ["导入文件", "粘贴凭据"]) {
+    const count = await rows.count();
+    await page.getByRole("button", { name: "＋ 添加账号", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: method, exact: true }).click();
+    const submit = dialog.getByRole("button", { name: "保存账号" });
+    check(`${method} requires input`, await submit.isDisabled());
+    const json = JSON.stringify({token:{access_token:"test",refresh_token:"test",token_type:"Bearer",expiry:"2030-01-01T00:00:00Z"},auth_method:"consumer",id_token_email:"test@example.com"});
+    if (method === "导入文件") {
+      await dialog.locator('input[type="file"]').setInputFiles({name:"test.json",mimeType:"application/json",buffer:Buffer.from(json)});
+    } else {
+      await dialog.locator("textarea").fill(json);
+    }
+    await submit.click();
+    await dialog.waitFor({ state: "detached" });
+    check(`${method} adds an account`, await rows.count() === count + 1);
+  }
   await page.goto(`${base}?antigravity=restricted`);
   await rows.nth(1).waitFor();
   check("Ineligible accounts are not marked in use and do not display full quota", await rows.locator(".usageMeter").count() === 0 && await rows.filter({ hasText: "地区不可用" }).count() === 2 && await page.locator(".antigravityAccountRow.isCurrent").count() === 0);

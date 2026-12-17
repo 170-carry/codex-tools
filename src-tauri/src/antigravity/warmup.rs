@@ -5,12 +5,22 @@ use std::{fs, path::Path, time::Duration};
 use tauri::{AppHandle, Manager, State};
 use tokio::sync::{Mutex, Notify};
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Schedule {
     minute: Option<u16>,
     last_attempt: Option<String>,
     completed: Option<bool>,
+}
+
+impl Default for Schedule {
+    fn default() -> Self {
+        Self {
+            minute: Some(9 * 60),
+            last_attempt: None,
+            completed: None,
+        }
+    }
 }
 
 impl Schedule {
@@ -125,7 +135,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn disabled_or_outside_selected_minute_does_not_run() {
+    fn first_run_defaults_to_nine_and_saved_off_survives_restart() {
+        let path = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        let mut schedule = Schedule::read(&path).unwrap();
+        assert_eq!(schedule.minute, Some(540));
+        assert!(schedule.claim("2026-12-17T09:00:00".parse().unwrap()));
+        schedule.minute = None;
+        write_json(&path, &schedule).unwrap();
+        let mut saved = Schedule::read(&path).unwrap();
+        fs::remove_file(path).unwrap();
+        assert_eq!(saved.minute, None);
+        assert!(!saved.claim("2026-12-18T09:00:00".parse().unwrap()));
+    }
+
+    #[test]
+    fn outside_selected_minute_does_not_run() {
         let mut schedule = Schedule::default();
         let now = "2026-12-17T09:15:30".parse().unwrap();
         assert!(!schedule.claim(now));

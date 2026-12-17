@@ -105,7 +105,7 @@ function DetailPreview() {
 const detailHtml = render(<DetailPreview />);
 const quotaValues = (html: string) =>
   html.split('class="usageMeterHead"').slice(1).map((meter) => [
-    meter.match(/<span>([^<]+)<\/span>/)?.[1],
+    meter.match(/<span[^>]*>([^<]+)<\/span>/)?.[1],
     meter.match(/<strong[^>]*>([^<]+)<\/strong>/)?.[1],
     meter.match(/class="usageBar"[^>]*><span style="width:([^"]+)"/)?.[1],
     meter.match(/class="usageMeterFoot"><span>([^<]+)<\/span>/)?.[1],
