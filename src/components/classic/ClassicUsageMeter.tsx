@@ -44,7 +44,7 @@ export function UsageMeter({
       className={`usageMeter tone-${tone}${className ? ` ${className}` : ""}`}
     >
       <div className="usageMeterHead">
-        <span>{label}</span>
+        <span title={label}>{label}</span>
         <strong>{percent(displayed)}</strong>
       </div>
       <div className="usageBar" aria-hidden="true">

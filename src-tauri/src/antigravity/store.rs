@@ -17,11 +17,20 @@ pub struct Account {
     pub native_auth: Option<super::native_status::AuthStatus>,
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountSwitchEvent {
+    pub account_id: String,
+    pub switched_at: i64,
+}
+
 #[derive(Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Store {
     pub accounts: Vec<Account>,
     pub current_id: Option<String>,
+    #[serde(default)]
+    pub switch_history: Vec<AccountSwitchEvent>,
 }
 
 #[derive(Serialize)]
@@ -61,6 +70,20 @@ impl Store {
             })
             .collect::<Result<_, String>>()?;
         serde_json::to_value(Summary { accounts }).map_err(|e| e.to_string())
+    }
+
+    pub fn record_active(&mut self, account_id: &str) {
+        if self
+            .switch_history
+            .last()
+            .is_some_and(|entry| entry.account_id == account_id)
+        {
+            return;
+        }
+        self.switch_history.push(AccountSwitchEvent {
+            account_id: account_id.to_owned(),
+            switched_at: crate::utils::now_unix_seconds(),
+        });
     }
 
     pub fn upsert(&mut self, credentials: Credentials, label: Option<String>) -> String {

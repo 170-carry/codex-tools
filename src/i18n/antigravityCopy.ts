@@ -17,6 +17,13 @@ const translations = {
   "Copied": ["已复制", "コピーしました", "복사됨", "Скопировано"],
   "Antigravity restarted with the selected account.": ["已切换账号并重启 Antigravity。", "選択したアカウントで Antigravity を再起動しました。", "선택한 계정으로 Antigravity를 다시 시작했습니다.", "Antigravity перезапущен с выбранным аккаунтом."],
   "Add your first Antigravity account": ["添加第一个 Antigravity 账号", "最初の Antigravity アカウントを追加", "첫 Antigravity 계정 추가", "Добавьте первый аккаунт Antigravity"],
+  "No local Antigravity usage recorded yet": ["暂无本地 Antigravity 用量记录", "ローカルの Antigravity 使用履歴はまだありません", "로컬 Antigravity 사용 기록이 아직 없습니다", "Локальных записей использования Antigravity пока нет"],
+  "Antigravity credentials JSON": ["Antigravity 凭据 JSON", "Antigravity 認証情報 JSON", "Antigravity 자격 증명 JSON", "JSON учётных данных Antigravity"],
+  "Antigravity credentials files": ["Antigravity 账号文件", "Antigravity アカウントファイル", "Antigravity 계정 파일", "Файлы аккаунтов Antigravity"],
+  "Export all": ["导出全部", "すべてエクスポート", "전체 내보내기", "Экспортировать все"],
+  "Exporting…": ["导出中…", "エクスポート中…", "내보내는 중…", "Экспорт…"],
+  "Export account": ["导出账号", "アカウントをエクスポート", "계정 내보내기", "Экспортировать аккаунт"],
+  "Accounts exported": ["已导出账号", "アカウントをエクスポートしました", "계정을 내보냈습니다", "Аккаунты экспортированы"],
 } as const;
 
 export function antigravityText(locale: string) {

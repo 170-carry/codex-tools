@@ -185,11 +185,13 @@ pub fn apply(store: &mut super::store::Store, probe: Probe) {
             None => store.current_id.as_ref() == Some(&account.id),
         });
     if let Some(account) = target {
-        store.current_id = Some(account.id.clone());
+        let id = account.id.clone();
         if probe.status.kind != AuthKind::Ready {
             account.quota = None;
         }
         account.native_auth = Some(probe.status);
+        store.current_id = Some(id.clone());
+        store.record_active(&id);
     }
 }
 

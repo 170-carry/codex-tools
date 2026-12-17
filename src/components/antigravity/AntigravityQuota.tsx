@@ -20,7 +20,7 @@ export function AntigravityQuota({ account }: { account: AntigravityAccount }) {
         const weekly = window.label === "weekly" || window.label === "1w";
         const label = models ? group.name : window.label === "5h" ? text.fiveHourUsage : weekly ? text.weekUsage : window.label;
         return <UsageMeter key={`${window.label}-${index}`} label={label} windowLabel={weekly ? "1w" : window.label}
-          valueMode="remaining" remainingLabel={at("Remaining")} text={text} locale={locale}
+          text={text} locale={locale}
           window={window.remainingPercent === null ? null : {
             usedPercent: 100 - window.remainingPercent,
             windowSeconds: weekly ? 604800 : 18000,
@@ -32,8 +32,14 @@ export function AntigravityQuota({ account }: { account: AntigravityAccount }) {
   const extra = groups.slice(2);
   return <div className="antigravityQuota">
     <div className={`antigravityQuotaPreview${models ? " isModels" : ""}`}>{groups.slice(0, 2).map(renderGroup)}</div>
-    {extra.length > 0 && <details className="antigravityMoreQuota">
-      <summary>{at("More models")} ({extra.length})</summary>
+    {extra.length > 0 && <details className="antigravityMoreQuota" onClick={event => event.stopPropagation()}>
+      <summary>
+        <svg className="antigravityMoreChevron" viewBox="0 0 12 12" aria-hidden="true">
+          <path d="M4.25 2.5 7.75 6l-3.5 3.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+        <span>{at("More models")}</span>
+        <span className="antigravityMoreCount">{extra.length}</span>
+      </summary>
       <div className={`antigravityQuotaExtra${models ? " isModels" : ""}`}>{extra.map(renderGroup)}</div>
     </details>}
     {!groups.length && !account.quotaError && <span className="antigravityQuotaEmpty">—</span>}
