@@ -40,6 +40,24 @@ export function createAntigravityMockBackend() {
     if (command === "antigravity_get_warmup" || command === "antigravity_set_warmup") {
       return { minute: warmupMinute, lastAttempt: null, completed: null };
     }
+    if (command === "antigravity_get_token_usage") {
+      return {
+        updatedAt: Math.floor(Date.now() / 1000),
+        accounts: [
+          {
+            accountId: "ag-personal",
+            last24h: { inputTokens: 1200000, cachedInputTokens: 900000, outputTokens: 48000, reasoningOutputTokens: 0, totalTokens: 1248000 },
+            last7d: { inputTokens: 4800000, cachedInputTokens: 3200000, outputTokens: 192000, reasoningOutputTokens: 0, totalTokens: 4992000 },
+            last30d: { inputTokens: 9600000, cachedInputTokens: 6400000, outputTokens: 384000, reasoningOutputTokens: 0, totalTokens: 9984000 },
+            lastActiveAt: Math.floor(Date.now() / 1000) - 180,
+            responseCount24h: 42,
+            outputTps24h: 86.4,
+            outputTps7d: 82.1,
+            latestOutputTps: 94.2,
+          },
+        ],
+      };
+    }
     if (command === "antigravity_prepare_oauth") return { sessionId: `session-${++serial}`, url: "https://accounts.google.com/o/oauth2/v2/auth?state=preview" };
     if (command === "antigravity_complete_oauth") return new Promise<AntigravityAccounts>((resolve, reject) => pending.set(String(payload?.sessionId), { resolve, reject }));
     if (command === "antigravity_cancel_oauth") {
@@ -47,6 +65,11 @@ export function createAntigravityMockBackend() {
       pending.delete(String(payload?.sessionId));
       return null;
     }
+    if (command === "antigravity_import_accounts") {
+      data.accounts.push({ id: `ag-file-${++serial}`, label: String(payload?.label || "Imported JSON"), email: `imported-${serial}@example.com`, isCurrent: false, expiresAt: 1893456000 });
+      return structuredClone(data);
+    }
+    if (command === "antigravity_export_accounts") return "/tmp/antigravity-accounts.json";
     if (command === "antigravity_import_current") {
       data.accounts.push({ id: "ag-imported", label: String(payload?.label || "Imported"), email: "imported@example.com", isCurrent: true, expiresAt: 1893456000 });
       data.accounts.forEach(a => { a.isCurrent = a.id === "ag-imported"; });

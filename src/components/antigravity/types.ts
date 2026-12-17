@@ -1,3 +1,5 @@
+import type { CodexAccountTokenUsage } from "../../types/app";
+
 export type AntigravityAccount = {
   id: string;
   label: string;
@@ -18,3 +20,8 @@ export type AntigravityAccount = {
 
 export type AntigravityAccounts = { accounts: AntigravityAccount[] };
 export type AntigravityLogin = { sessionId: string; url: string };
+export type AntigravityAccountTokenUsage = CodexAccountTokenUsage;
+export type AntigravityTokenUsageSnapshot = {
+  updatedAt: number;
+  accounts: AntigravityAccountTokenUsage[];
+};

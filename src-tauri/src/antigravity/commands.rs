@@ -94,7 +94,8 @@ pub async fn antigravity_import_current(
     }
     let mut data = store::read(&app)?;
     let id = data.upsert(credentials, label);
-    data.current_id = Some(id);
+    data.current_id = Some(id.clone());
+    data.record_active(&id);
     store::save(&app, &data)?;
     data.summary()
 }
@@ -126,7 +127,8 @@ pub async fn antigravity_switch_account(
         .map_err(|e| e.to_string())??;
     data.accounts[index].native_auth =
         Some(native_status::wait_for(&data.accounts[index].credentials.id_token_email).await);
-    data.current_id = Some(account_id);
+    data.current_id = Some(account_id.clone());
+    data.record_active(&account_id);
     store::save(&app, &data)?;
     data.summary()
 }

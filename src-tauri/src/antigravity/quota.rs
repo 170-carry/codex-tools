@@ -25,11 +25,101 @@ pub struct Quota {
     pub updated_at: i64,
 }
 
+fn parse_gemini_version(lower: &str) -> (u32, u32) {
+    let Some(idx) = lower.find("gemini") else {
+        return (0, 0);
+    };
+    let rest =
+        lower[idx + "gemini".len()..].trim_start_matches(|c: char| matches!(c, ' ' | '-' | '_'));
+    let mut digits = rest.chars().peekable();
+    let mut major = 0u32;
+    let mut has_major = false;
+    while let Some(&ch) = digits.peek() {
+        if let Some(d) = ch.to_digit(10) {
+            major = major.saturating_mul(10).saturating_add(d);
+            has_major = true;
+            digits.next();
+        } else {
+            break;
+        }
+    }
+    if !has_major {
+        return (0, 0);
+    }
+    let mut minor = 0u32;
+    if digits.peek() == Some(&'.') {
+        digits.next();
+        while let Some(&ch) = digits.peek() {
+            if let Some(d) = ch.to_digit(10) {
+                minor = minor.saturating_mul(10).saturating_add(d);
+                digits.next();
+            } else {
+                break;
+            }
+        }
+    }
+    (major, minor)
+}
+
+fn has_token(lower: &str, token: &str) -> bool {
+    lower
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .any(|part| part == token)
+}
+
+fn is_specialized_model(lower: &str) -> bool {
+    [
+        "image",
+        "imagen",
+        "audio",
+        "tts",
+        "video",
+        "embedding",
+        "veo",
+        "lyria",
+        "robotics",
+    ]
+    .iter()
+    .any(|token| has_token(lower, token))
+}
+
+fn model_tier(lower: &str) -> u8 {
+    if has_token(lower, "neon") || has_token(lower, "pro") || has_token(lower, "ultra") {
+        5
+    } else if has_token(lower, "hydrogen") {
+        4
+    } else if has_token(lower, "lite") || has_token(lower, "mini") {
+        2
+    } else if has_token(lower, "flash") {
+        3
+    } else {
+        1
+    }
+}
+
+pub(super) fn model_sort_key(
+    name: &str,
+) -> (
+    bool,
+    std::cmp::Reverse<(u32, u32)>,
+    std::cmp::Reverse<u8>,
+    String,
+) {
+    let lower = name.to_ascii_lowercase();
+    (
+        is_specialized_model(&lower),
+        std::cmp::Reverse(parse_gemini_version(&lower)),
+        std::cmp::Reverse(model_tier(&lower)),
+        lower,
+    )
+}
+
 impl Quota {
     pub fn gemini_only(mut self) -> Self {
         self.groups
             .retain(|group| group.name.to_ascii_lowercase().contains("gemini"));
-        self.groups.sort_by(|a, b| a.name.cmp(&b.name));
+        self.groups
+            .sort_by_cached_key(|group| model_sort_key(&group.name));
         self.groups
             .dedup_by(|a, b| a.name == b.name && a.windows == b.windows);
         self
@@ -253,5 +343,34 @@ mod tests {
             restriction(&json!({"ineligibleTiers":[{"reasonCode":"UNSUPPORTED_LOCATION"}]}))
                 .unwrap();
         assert_eq!(error.auth_kind, Some(AuthKind::LocationRestricted));
+    }
+
+    #[test]
+    fn prioritizes_newest_and_popular_models_first() {
+        let quota = parse_models(json!({"models":{
+            "gemini-3-flash": {"displayName":"Gemini 3 Flash", "quotaInfo":{"remainingFraction":0.94}},
+            "gemini-3.1-flash-image": {"displayName":"Gemini 3.1 Flash Image", "quotaInfo":{"remainingFraction":0.94}},
+            "gemini-3.1-flash-lite": {"displayName":"Gemini 3.1 Flash Lite", "quotaInfo":{"remainingFraction":0.94}},
+            "gemini-3.5-flash-lite": {"displayName":"Gemini 3.5 Flash Lite", "quotaInfo":{"remainingFraction":0.94}},
+            "gemini-3.8-flash-tiered": {"quotaInfo":{"remainingFraction":0.94}},
+            "gemini-4-hydrogen-sonar": {"quotaInfo":{"remainingFraction":0.94}}
+        }}))
+        .unwrap();
+        let names = quota
+            .groups
+            .iter()
+            .map(|group| group.name.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(
+            names,
+            [
+                "gemini-4-hydrogen-sonar",
+                "gemini-3.8-flash-tiered",
+                "Gemini 3.5 Flash Lite",
+                "Gemini 3.1 Flash Lite",
+                "Gemini 3 Flash",
+                "Gemini 3.1 Flash Image",
+            ]
+        );
     }
 }
