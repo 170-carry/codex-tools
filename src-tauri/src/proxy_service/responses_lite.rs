@@ -7,16 +7,17 @@ pub(super) fn normalize_responses_lite_payload(
     let Some(model) = object.get("model").and_then(Value::as_str) else {
         return Ok(());
     };
-    if !is_responses_lite_model(model) {
+    let effort = object
+        .get("reasoning")
+        .and_then(|reasoning| reasoning.get("effort"))
+        .and_then(Value::as_str);
+    let lite = is_responses_lite_model(model);
+    if lite || effort == Some("disabled") {
+        validate_reasoning(model, effort)?;
+    }
+    if !lite {
         return Ok(());
     }
-    validate_reasoning(
-        model,
-        object
-            .get("reasoning")
-            .and_then(|reasoning| reasoning.get("effort"))
-            .and_then(Value::as_str),
-    )?;
 
     if object.contains_key("tools") && !object.get("tools").is_some_and(Value::is_array) {
         return Err("Responses Lite 的 tools 必须是数组".to_string());

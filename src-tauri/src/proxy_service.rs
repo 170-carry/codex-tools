@@ -3147,19 +3147,19 @@ fn normalize_openai_responses_request(mut request: Value) -> Result<(Value, bool
             reasoning_object.insert(
                 "effort".to_string(),
                 Value::String(match legacy_reasoning_effort.as_deref() {
-                    Some(effort) => normalize_api_proxy_reasoning_effort_for_upstream(effort)?,
+                    Some(effort) => normalize_responses_reasoning_effort(effort)?,
                     None => DEFAULT_API_PROXY_REASONING_EFFORT.to_string(),
                 }),
             );
         } else if let Some(effort) = reasoning_object.get("effort").and_then(Value::as_str) {
             reasoning_object.insert(
                 "effort".to_string(),
-                Value::String(normalize_api_proxy_reasoning_effort_for_upstream(effort)?),
+                Value::String(normalize_responses_reasoning_effort(effort)?),
             );
         } else {
             return Err("reasoning.effort 必须是字符串".to_string());
         }
-        if !reasoning_object.contains_key("summary") {
+        if reasoning_object["effort"] != "disabled" && !reasoning_object.contains_key("summary") {
             reasoning_object.insert("summary".to_string(), Value::String("auto".to_string()));
         }
     }
@@ -3257,7 +3257,7 @@ fn normalize_openai_compact_request(request: Value) -> Result<Value, String> {
             if let Some(effort) = reasoning_object.get("effort").and_then(Value::as_str) {
                 reasoning_object.insert(
                     "effort".to_string(),
-                    Value::String(normalize_api_proxy_reasoning_effort_for_upstream(effort)?),
+                    Value::String(normalize_responses_reasoning_effort(effort)?),
                 );
             }
         }
@@ -5237,7 +5237,15 @@ fn ensure_api_proxy_key_allows_model_and_effort(key: &ApiProxyKey, payload: &Val
     if !key.allowed_reasoning_efforts.is_empty() {
         let requested = api_proxy_reasoning_effort_from_payload(payload)
             .unwrap_or_else(|| DEFAULT_API_PROXY_REASONING_EFFORT.to_string());
-        if !key.allowed_reasoning_efforts.contains(&requested) {
+        // Persistent is a client mode, not one of the selectable fixed efforts.
+        let allowed = if requested == "disabled" {
+            API_PROXY_REASONING_EFFORTS.iter().all(|effort| {
+                key.allowed_reasoning_efforts.iter().any(|item| item == effort)
+            })
+        } else {
+            key.allowed_reasoning_efforts.contains(&requested)
+        };
+        if !allowed {
             return Err(format!(
                 "平台 Key {} 未绑定推理等级: {}",
                 key.label, requested
@@ -5324,7 +5332,7 @@ fn api_proxy_reasoning_effort_from_payload(payload: &Value) -> Option<String> {
         .and_then(Value::as_str)
         .or_else(|| payload.get("reasoning_effort").and_then(Value::as_str))
         .map(|value| value.trim().to_ascii_lowercase())
-        .filter(|value| API_PROXY_REASONING_EFFORTS.contains(&value.as_str()))
+        .filter(|value| value == "disabled" || API_PROXY_REASONING_EFFORTS.contains(&value.as_str()))
 }
 
 fn api_proxy_service_tier_from_payload(payload: &Value) -> Option<String> {
@@ -5342,6 +5350,14 @@ fn normalize_api_proxy_service_tier_for_log(value: &str) -> Option<String> {
         "flex" => Some("flex".to_string()),
         _ => None,
     }
+}
+
+fn normalize_responses_reasoning_effort(value: &str) -> Result<String, String> {
+    // Codex sends this wire value for Persistent. Check model support separately.
+    if value.trim().eq_ignore_ascii_case("disabled") {
+        return Ok("disabled".to_string());
+    }
+    normalize_api_proxy_reasoning_effort_for_upstream(value)
 }
 
 fn normalize_api_proxy_reasoning_effort_for_upstream(value: &str) -> Result<String, String> {
