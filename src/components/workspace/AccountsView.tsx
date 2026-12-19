@@ -46,6 +46,8 @@ export function AccountsView({
     <PageFrame kind="list" className="accountsPage">
       <ClassicAccountsGrid
         {...actions}
+        detection={c.settings.modelDetection}
+        detectionResults={c.settings.modelDetectionResults}
         tokenUsage={c.tokenUsage}
         tokenUsageError={c.tokenUsageError}
         leadingContent={

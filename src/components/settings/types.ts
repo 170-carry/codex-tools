@@ -15,6 +15,8 @@ export type SettingsPanelProps = {
   onCheckUpdate: () => void;
   onOpenExternalUrl: (url: string) => void;
   settings: AppSettings;
+  detectingAccountId: string;
+  detectAccountModel: (id: string) => Promise<void>;
   accounts: AccountSummary[];
   installedEditorApps: InstalledEditorApp[];
   hasOpencodeDesktopApp: boolean;

@@ -24,7 +24,7 @@ import { fixtureAccount } from "./fixtures";
 import { ClassicAccountsGrid } from "../../src/components/classic/ClassicAccountsGrid";
 import type { AccountsGridProps } from "../../src/components/accounts/types";
 function AccountsGrid(props: AccountsGridProps) {
-  return <ClassicAccountsGrid {...props} tokenUsage={tokenUsage} tokenUsageError={null} />;
+  return <ClassicAccountsGrid {...props} detection={DEFAULT_SETTINGS.modelDetection} detectionResults={{}} tokenUsage={tokenUsage} tokenUsageError={null} />;
 }
 
 let locale = "zh-CN";
@@ -190,6 +190,8 @@ const settingsProps: SettingsPanelProps = {
   onCheckUpdate: empty,
   onOpenExternalUrl: empty,
   settings: DEFAULT_SETTINGS,
+  detectingAccountId: "",
+  detectAccountModel: async () => {},
   accounts,
   installedEditorApps: [],
   hasOpencodeDesktopApp: false,
@@ -198,6 +200,14 @@ const settingsProps: SettingsPanelProps = {
   developerContent: <button>Preview update dialog</button>,
 };
 const settings = render(<SettingsPanel {...settingsProps} />);
+check("Model checks are opt-in and show the three-request cost", !DEFAULT_SETTINGS.modelDetection.enabled &&
+  settings.includes("定期检测所选账号") && settings.includes("3 次请求") && settings.includes("立即检测"));
+const warning = { checkedAt: now, candidate: "gpt-6-luna", probability: 0.95 };
+const checkedGrid = render(<ClassicAccountsGrid {...accountProps()} tokenUsage={tokenUsage} tokenUsageError={null}
+  detection={DEFAULT_SETTINGS.modelDetection}
+  detectionResults={{ [accounts[0].id]: { ...warning, model: "gpt-6.2-sol", status: "suspected", warning } }}
+/>);
+check("Model checks show a warning for the affected account", checkedGrid.includes("疑似降智") && checkedGrid.includes("gpt-6.2-sol → gpt-6-luna"));
 check("Settings: preservation defaults on", settings.includes(MESSAGES["zh-CN"].settings.preserveLocalProjects.label) && !settings.includes(MESSAGES["zh-CN"].settings.preserveLocalProjects.description) && DEFAULT_SETTINGS.preserveLocalProjects);
 const projectPreview = { projectCount: 24, threadLinkCount: 81, unassignedThreadCount: 4, retainedTargetProjectCount: 3, requiresMergeConfirmation: true, previewFingerprint: "synthetic-only", noOp: false };
 const mergeDialog = render(<LocalProjectMergeDialog request={{ label: "Synthetic target", preview: projectPreview }} onAnswer={empty} />);

@@ -1,3 +1,4 @@
+import { ModelWarningBadge } from "../accounts/ModelWarningBadge";
 import { formatPlan, planTone } from "../../utils/usage";
 import { accountIssueReason, accountStatus } from "../accounts/accountModel";
 import { statusLabel } from "../accounts/accountCopy";
@@ -68,6 +69,7 @@ export function ClassicAccountDetailHeader({
             <span className={`planChip tone-${planTone(plan)} isStatic`}>
               {formatPlan(plan, copy.accountCard.planLabels)}
             </span>
+            <ModelWarningBadge workspace={workspace} accountKey={account.accountKey} />
             <span
               className={`statusText status-${status}`}
               title={

@@ -485,7 +485,32 @@ export type InstalledEditorApp = {
   label: string;
 };
 
+export type ModelDetectionSettings = {
+  enabled: boolean;
+  intervalHours: number;
+  model: string;
+  minConfidence: number;
+  accountIds: string[];
+};
+
+export type ModelWarning = {
+  checkedAt: number;
+  candidate: string;
+  probability: number;
+};
+
+export type ModelDetectionResult = {
+  model: string;
+  checkedAt: number;
+  status: "matched" | "suspected" | "uncertain" | "auth" | "timeout" | "runtime" | "failed";
+  candidate: string | null;
+  probability: number | null;
+  warning: ModelWarning | null;
+};
+
 export type AppSettings = {
+  modelDetection: ModelDetectionSettings;
+  modelDetectionResults: Record<string, ModelDetectionResult>;
   launchAtStartup: boolean;
   trayUsageDisplayMode: TrayUsageDisplayMode;
   trayUsageTitleShowWindowLabels: boolean;

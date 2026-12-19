@@ -825,6 +825,15 @@ async fn use_reset_credit(
 }
 
 #[tauri::command]
+async fn detect_account_model(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<(), String> {
+    account_service::detection::run(&app, state.inner(), Some(id)).await
+}
+
+#[tauri::command]
 async fn warmup_account(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -2967,6 +2976,7 @@ fn start_periodic_usage_refresh_loop(app: AppHandle) {
         loop {
             tokio::time::sleep(Duration::from_secs(PERIODIC_USAGE_REFRESH_INTERVAL_SECS)).await;
             let state = app.state::<AppState>();
+            account_service::detection::schedule(app.clone());
             log::info!("USAGE_REFRESH_SCHEDULE source=periodic-background action=request");
             match account_service::refresh_all_usage_coordinated(
                 &app,
@@ -3269,6 +3279,7 @@ pub fn run() {
             update_account_api_proxy_enabled,
             refresh_all_usage,
             warmup_account,
+            detect_account_model,
             use_reset_credit,
             get_codex_token_usage,
             get_codex_cost_analytics,

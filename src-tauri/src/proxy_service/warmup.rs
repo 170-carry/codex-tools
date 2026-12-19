@@ -1,4 +1,4 @@
-//! Bounded, non-retrying account warm-up transport.
+//! Bounded, non-retrying single-account requests for warm-up and model checks.
 use super::*;
 
 pub(super) fn minimal_account_warmup_payload() -> Result<Value, String> {
@@ -18,20 +18,41 @@ pub(super) fn minimal_account_warmup_payload() -> Result<Value, String> {
 /// activating an account's short usage window. The fixed prompt contains no
 /// user data, disables storage and reasoning, and never retries by itself.
 pub(crate) async fn send_minimal_account_warmup_request(auth_json: &Value) -> Result<(), String> {
-    let auth = extract_auth(auth_json)?;
-    let payload = payload_for_upstream(&minimal_account_warmup_payload()?);
-    let body =
-        serde_json::to_vec(&payload).map_err(|error| format!("序列化账号预热请求失败: {error}"))?;
+    let payload = minimal_account_warmup_payload()?;
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(ACCOUNT_WARMUP_TIMEOUT_SECS))
         .build()
         .map_err(|error| format!("创建账号预热客户端失败: {error}"))?;
+    let response = send_account_request(&client, auth_json, payload).await?;
+    check_warmup_response(response).await
+}
+
+// Pin each challenge to the selected account. Pool fallback would misattribute a fingerprint.
+pub(crate) async fn send_model_challenge(
+    client: &reqwest::Client,
+    auth_json: &Value,
+    model: &str,
+    prompt: &str,
+) -> Result<reqwest::Response, String> {
+    let (payload, _) = normalize_openai_responses_request(json!({
+        "model": model, "input": prompt, "stream": true, "store": false,
+        "reasoning": { "effort": "low" }
+    }))?;
+    send_account_request(client, auth_json, payload).await
+}
+
+async fn send_account_request(
+    client: &reqwest::Client,
+    auth_json: &Value,
+    payload: Value,
+) -> Result<reqwest::Response, String> {
+    let auth = extract_auth(auth_json)?;
     let url = format!(
         "{}/responses",
         resolve_codex_upstream_base_url().trim_end_matches('/')
     );
     let identity = client_identity::snapshot();
-    let response = client
+    let mut request = client
         .post(&url)
         .header("Authorization", format!("Bearer {}", auth.access_token))
         .header("ChatGPT-Account-Id", auth.account_id)
@@ -40,12 +61,18 @@ pub(crate) async fn send_minimal_account_warmup_request(auth_json: &Value) -> Re
         .header("User-Agent", identity.user_agent.as_str())
         .header("Originator", "codex_cli_rs")
         .header("Version", identity.version.as_str())
-        .header("session-id", uuid::Uuid::new_v4().to_string())
-        .header(RESPONSES_LITE_HEADER, "true")
-        .body(body)
+        .header("session-id", uuid::Uuid::new_v4().to_string());
+    if payload_uses_responses_lite(&payload) {
+        request = request.header(RESPONSES_LITE_HEADER, "true");
+    }
+    request
+        .json(&payload_for_upstream(&payload))
         .send()
         .await
-        .map_err(|error| format!("发送账号预热请求失败: {error}"))?;
+        .map_err(|error| format!("发送账号请求失败: {error}"))
+}
+
+async fn check_warmup_response(response: reqwest::Response) -> Result<(), String> {
     let status = response.status();
     let response_body = read_account_warmup_response_limited(response).await?;
     let response_text = String::from_utf8_lossy(&response_body);
