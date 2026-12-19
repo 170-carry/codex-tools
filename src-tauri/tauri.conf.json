@@ -7,7 +7,7 @@
     "frontendDist": "../dist",
     "devUrl": "http://localhost:5173",
     "beforeDevCommand": "npm run dev",
-    "beforeBuildCommand": "npm run build"
+    "beforeBuildCommand": "npm run detector:install && npm run build"
   },
   "app": {
     "windows": [
@@ -47,7 +47,8 @@
       "icons/icon.ico"
     ],
     "resources": [
-      "gen/remote-build"
+      "gen/remote-build",
+      "detector"
     ]
   },
   "plugins": {

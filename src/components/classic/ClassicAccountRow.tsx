@@ -1,3 +1,4 @@
+import { ModelWarningBadge } from "../accounts/ModelWarningBadge";
 import { PlanStamp } from "./PlanStamp";
 import { Switch } from "../ui/Switch";
 import { AccountListRow } from "../ui/AccountListRow";
@@ -86,6 +87,7 @@ export function ClassicAccountRow({
             >
               {account.label || accountAddress}
             </button>
+            <ModelWarningBadge workspace={workspace} accountKey={account.accountKey} />
           </span>
           <span className="accountStateLine">
             <AccountRowMetrics account={account} usage={workspace.tokenUsageByAccount.get(account.accountId)} locale={locale} text={text} />

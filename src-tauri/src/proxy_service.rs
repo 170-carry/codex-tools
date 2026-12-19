@@ -16,7 +16,7 @@ mod responses_stream_tests;
 mod warmup;
 #[cfg(test)]
 use warmup::minimal_account_warmup_payload;
-pub(crate) use warmup::send_minimal_account_warmup_request;
+pub(crate) use warmup::{send_minimal_account_warmup_request, send_model_challenge};
 #[path = "proxy_service/chat_stream.rs"]
 mod chat_stream;
 use chat_stream::{translate_sse_event_to_chat_chunk, unterminated_stream_error};

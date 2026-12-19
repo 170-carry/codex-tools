@@ -28,7 +28,7 @@ pub(crate) async fn get_app_settings_internal(
         store.settings.codex_launch_path = None;
         save_store(app, &store)?;
     }
-    let warmup_ids = sanitize_auto_warmup_account_ids(
+    let warmup_ids = sanitize_chatgpt_account_ids(
         store.settings.auto_account_warmup_account_ids.clone(),
         &store.accounts,
     );
@@ -147,6 +147,14 @@ pub(crate) async fn update_app_settings_internal(
             store.settings.api_proxy_disabled_models =
                 sanitize_api_proxy_disabled_models_for_settings(value);
         }
+        if let Some(mut detection) = patch.model_detection {
+            if detection.interval_hours == 0 || !(1..=100).contains(&detection.min_confidence) {
+                return Err("检测周期和置信度必须有效".into());
+            }
+            detection.account_ids =
+                sanitize_chatgpt_account_ids(detection.account_ids, &store.accounts);
+            store.settings.model_detection = detection;
+        }
         if let Some(value) = patch.auto_account_warmup_enabled {
             store.settings.auto_account_warmup_enabled = value;
         }
@@ -169,7 +177,7 @@ pub(crate) async fn update_app_settings_internal(
         }
         if let Some(value) = patch.auto_account_warmup_account_ids {
             store.settings.auto_account_warmup_account_ids =
-                sanitize_auto_warmup_account_ids(value, &store.accounts);
+                sanitize_chatgpt_account_ids(value, &store.accounts);
         }
         if let Some(value) = patch.codex_analytics_weekly_budget_usd {
             store.settings.codex_analytics_weekly_budget_usd = normalize_weekly_budget(value);
@@ -205,7 +213,7 @@ pub(crate) async fn update_app_settings_internal(
     Ok(settings)
 }
 
-fn sanitize_auto_warmup_account_ids(
+fn sanitize_chatgpt_account_ids(
     account_ids: Vec<String>,
     accounts: &[StoredAccount],
 ) -> Vec<String> {

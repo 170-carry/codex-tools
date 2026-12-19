@@ -14,6 +14,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "detector:install": "npm ci --prefix src-tauri/detector --ignore-scripts --no-audit --no-fund",
     "dev:desktop": "powershell -ExecutionPolicy Bypass -File ./scripts/dev-preview.ps1",
     "build": "tsc -b && vite build",
     "lint": "eslint .",

@@ -54,6 +54,8 @@ const settingsProps = {
   onCheckUpdate: action,
   onOpenExternalUrl: action,
   settings: DEFAULT_SETTINGS,
+  detectingAccountId: "",
+  detectAccountModel: async () => {},
   accounts,
   installedEditorApps: [],
   hasOpencodeDesktopApp: false,
@@ -75,7 +77,7 @@ const analyticsProps = {
     action();
   },
 };
-const props = accountProps({ accounts });
+const props = { ...accountProps({ accounts }), detection: DEFAULT_SETTINGS.modelDetection, detectionResults: {} };
 const accountHtml = render(
   <ClassicAccountsGrid
     {...props}
@@ -213,7 +215,8 @@ check(
   "Settings default to original expanded groups",
   classicSettings.includes("classicSettingsPage") &&
     !classicSettings.includes('role="tabpanel"') &&
-    occurrences(classicSettings, 'class="uiSection classicSettingsGroup"') === 5,
+    occurrences(classicSettings, 'class="uiSection classicSettingsGroup"') === 6 &&
+    classicSettings.includes("Codex · 降智检测"),
 );
 check(
   "Settings no longer expose layout selection",
