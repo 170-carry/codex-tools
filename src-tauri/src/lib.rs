@@ -2690,6 +2690,14 @@ async fn refresh_api_proxy_key(
 }
 
 #[tauri::command]
+async fn codex_fast_mode(
+    state: State<'_, AppState>,
+    enabled: Option<bool>,
+) -> Result<Option<bool>, String> {
+    proxy_service::codex_fast_mode_internal(state.inner(), enabled).await
+}
+
+#[tauri::command]
 async fn bind_codex_to_api_proxy(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -3325,6 +3333,7 @@ pub fn run() {
             start_api_proxy,
             stop_api_proxy,
             refresh_api_proxy_key,
+            codex_fast_mode,
             bind_codex_to_api_proxy,
             restore_codex_proxy_binding,
             list_api_proxy_keys,

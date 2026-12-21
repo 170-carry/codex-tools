@@ -45,7 +45,7 @@ mod agy;
 pub(crate) use agy::warmup as warmup_agy;
 #[cfg(feature = "desktop")]
 pub(crate) use codex_binding::{
-    bind_codex_to_api_proxy_internal, sync_bound_codex_catalog_internal,
+    bind_codex_to_api_proxy_internal, codex_fast_mode_internal, sync_bound_codex_catalog_internal,
 };
 #[path = "proxy_service/image_transport.rs"]
 mod image_transport;
@@ -1533,6 +1533,10 @@ async fn send_responses_request(
         agy::send(context, key, route, local, headers, payload, false).await?
     } else {
         agy::convert_history_for_openai(payload);
+        #[cfg(feature = "desktop")]
+        if context.storage.sync_active_auth_on_refresh {
+            codex_binding::apply_fast_mode(context, key, payload).await;
+        }
         let (candidate, response) = send_codex_request_over_candidates(
             context,
             key,

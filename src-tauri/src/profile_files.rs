@@ -5,6 +5,8 @@ mod config;
 #[path = "profile_files/relay_identity.rs"]
 pub(crate) mod relay_identity;
 pub(crate) use codex_catalog::{bound_proxy_key, sync_proxy_catalog};
+#[cfg(feature = "desktop")]
+pub(crate) use codex_catalog::{bound_proxy_config, fast_mode, set_fast_mode};
 pub(crate) use config::current_config_matches_account;
 use config::{
     build_chatgpt_profile_config, build_codex_proxy_config, build_relay_profile_config,

@@ -1,3 +1,4 @@
+import { FastModeSetting } from "./FastModeSetting";
 import { EditorMultiSelect } from "../EditorMultiSelect";
 import type { ApiProxyWorkspace } from "./useApiProxyWorkspace";
 export function ProxyRouting({ workspace }: { workspace: ApiProxyWorkspace }) {
@@ -71,6 +72,9 @@ return <>
           </button>
         </div>
       </article>
-
+      <FastModeSetting
+        key={String(workspace.status.codexProxyBound)}
+        disabled={!workspace.status.running || workspace.codexProxyBindingBusy}
+      />
 </>;
 }

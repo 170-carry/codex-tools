@@ -26,6 +26,7 @@
   color: var(--subtle);
   font-weight: 400;
 }
+.higApp .proxyModelCardHeader > .uiSwitch,
 .higApp .proxySubmenuTrigger {
   justify-self: end;
   width: auto;

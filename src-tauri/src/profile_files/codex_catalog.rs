@@ -46,18 +46,22 @@ pub(super) fn record_bound_base_url(metadata_path: &Path, base_url: &str) -> Res
 /// Return credentials only for an existing Tools-managed binding. A normal
 /// account switch or a manually edited provider must not be taken over.
 pub(crate) fn bound_proxy_key() -> Result<Option<String>, String> {
-    bound_proxy_key_in_paths(
+    Ok(bound_proxy_config()?.map(|(key, _)| key))
+}
+
+pub(crate) fn bound_proxy_config() -> Result<Option<(String, DocumentMut)>, String> {
+    bound_proxy_config_in_paths(
         &current_codex_config_path()?,
         &app_paths::codex_auth_path()?,
         &codex_proxy_backup_metadata_path()?,
     )
 }
 
-fn bound_proxy_key_in_paths(
+fn bound_proxy_config_in_paths(
     config_path: &Path,
     auth_path: &Path,
     metadata_path: &Path,
-) -> Result<Option<String>, String> {
+) -> Result<Option<(String, DocumentMut)>, String> {
     let Some(metadata) = read_optional_text(metadata_path)? else {
         return Ok(None);
     };
@@ -69,7 +73,12 @@ fn bound_proxy_key_in_paths(
     let document = config
         .parse::<DocumentMut>()
         .map_err(|error| error.to_string())?;
-    if codex_config_openai_base_url(&config).as_deref() != Some(&metadata.bound_base_url)
+    if document
+        .get("openai_base_url")
+        .and_then(toml_edit::Item::as_str)
+        .and_then(normalize_codex_proxy_base_url)
+        .as_deref()
+        != Some(&metadata.bound_base_url)
         || document
             .get("model_provider")
             .and_then(toml_edit::Item::as_str)
@@ -91,7 +100,35 @@ fn bound_proxy_key_in_paths(
     Ok(auth
         .get("OPENAI_API_KEY")
         .and_then(Value::as_str)
-        .map(str::to_string))
+        .map(|key| (key.to_string(), document)))
+}
+
+pub(crate) fn fast_mode(document: &DocumentMut) -> Option<bool> {
+    match document.get("service_tier")?.as_str()? {
+        "priority" | "fast" => Some(true),
+        "default" | "standard" => Some(false),
+        _ => None,
+    }
+}
+
+pub(crate) fn set_fast_mode(document: &mut DocumentMut, enabled: bool) -> Result<(), String> {
+    write_fast_mode_at(&current_codex_config_path()?, document, enabled)
+}
+
+fn write_fast_mode_at(
+    path: &Path,
+    document: &mut DocumentMut,
+    enabled: bool,
+) -> Result<(), String> {
+    let mut tier = toml_edit::Value::from(if enabled { "priority" } else { "default" });
+    if let Some(old) = document
+        .get("service_tier")
+        .and_then(toml_edit::Item::as_value)
+    {
+        *tier.decor_mut() = old.decor().clone();
+    }
+    document["service_tier"] = toml_edit::Item::Value(tier);
+    write_file_atomically(path, document.to_string().as_bytes())
 }
 
 pub(crate) fn sync_proxy_catalog(catalog: &Value) -> Result<(), String> {
