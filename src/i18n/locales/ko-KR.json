@@ -513,6 +513,11 @@
     "subtitle": "시작 옵션, 상태바 표시 모드, 테마를 설정합니다.",
     "languageSubtitle": "표시 언어를 선택하세요.",
     "close": "설정 닫기",
+    "fastMode": {
+      "label": "빠른 모드(1.5배)",
+      "description": "다음 요청부터 우선 처리하며 사용량이 늘어날 수 있습니다. 끄면 일반 속도로 돌아갑니다.",
+      "unbound": "먼저 Codex를 로컬 API 프록시에 연결하세요."
+    },
     "launchAtStartup": {
       "label": "시작 시 실행",
       "description": "로그인 시 Codex Tools를 자동으로 시작합니다.",

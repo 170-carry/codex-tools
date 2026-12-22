@@ -11,12 +11,13 @@ impl Fixture {
         self.0.join(name)
     }
     fn bound_key(&self) -> Option<String> {
-        bound_proxy_key_in_paths(
+        bound_proxy_config_in_paths(
             &self.path("config.toml"),
             &self.path("auth.json"),
             &self.path("metadata.json"),
         )
         .unwrap()
+        .map(|(key, _)| key)
     }
     fn managed_binding(&self) {
         fs::write(
@@ -163,4 +164,39 @@ fn rebind_preserves_original_custom_catalog_backup_for_restore() {
     .unwrap();
     restore_backup_file(&backup.join("config.toml"), &config_path, true).unwrap();
     assert_eq!(fs::read_to_string(&config_path).unwrap(), original);
+}
+
+#[test]
+fn fast_mode_round_trips_only_the_active_service_tier() {
+    let fixture = Fixture::new();
+    fixture.managed_binding();
+    let config = fixture.path("config.toml");
+    let original = format!(
+        "model = 'test-model'\nmodel_reasoning_effort = 'ultra'\nservice_tier = \"default\" # speed\n{}[tools]\nkeep = true\n",
+        fs::read_to_string(&config).unwrap()
+    );
+    fs::write(&config, &original).unwrap();
+    let read = || {
+        bound_proxy_config_in_paths(
+            &config,
+            &fixture.path("auth.json"),
+            &fixture.path("metadata.json"),
+        )
+        .unwrap()
+        .unwrap()
+        .1
+    };
+    for enabled in [true, false] {
+        let mut doc = read();
+        assert_eq!(fast_mode(&doc), Some(!enabled));
+        write_fast_mode_at(&config, &mut doc, enabled).unwrap();
+        assert_eq!(fast_mode(&read()), Some(enabled));
+        assert_eq!(fixture.bound_key().as_deref(), Some("test-key"));
+        let expected = if enabled {
+            original.replace("default", "priority")
+        } else {
+            original.clone()
+        };
+        assert_eq!(fs::read_to_string(&config).unwrap(), expected);
+    }
 }
