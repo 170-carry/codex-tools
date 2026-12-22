@@ -63,7 +63,7 @@ export function SessionTable({
                 <small>{formatDuration(session.durationSeconds, locale)}</small>
               </td>
               <td>
-                {session.sourcePath.endsWith(".jsonl") && (
+                {(session.sourcePath === "" || session.sourcePath.endsWith(".jsonl")) && (
                   <ActionMenu
                     label={`${session.sessionId} · ${uiCopy(locale).more}`}
                     items={[{
