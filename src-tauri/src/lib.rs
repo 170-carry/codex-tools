@@ -43,6 +43,7 @@ mod token_usage;
 mod tray;
 mod tray_visual;
 mod usage;
+mod usage_archive;
 mod utils;
 mod window_state;
 #[cfg(target_os = "windows")]
@@ -1002,6 +1003,13 @@ async fn delete_codex_session(
             std::path::Path::new(&source_path),
             &session_id,
         )?;
+        if let Ok(archive_db) = crate::usage_archive::default_archive_db_path() {
+            if let Err(error) =
+                crate::usage_archive::delete_archived_session(&archive_db, &session_id)
+            {
+                log::warn!("清理已删除会话的本地归档失败: {error}");
+            }
+        }
         match std::fs::remove_file(&cache_path) {
             Ok(()) => {}
             Err(error) if error.kind() == ErrorKind::NotFound => {}
