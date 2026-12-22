@@ -514,8 +514,8 @@
     "languageSubtitle": "表示言語を選択します。",
     "close": "設定を閉じる",
     "fastMode": {
-      "label": "高速モード（1.5倍）",
-      "description": "次のリクエストから優先処理します。使用量が増える場合があります。オフで通常速度に戻ります。",
+      "label": "高速モード",
+      "description": "保存後、Codex のセッションを開き直してください。対応モデルの利用枠消費が増える場合があります。",
       "unbound": "先に Codex をローカル API プロキシに接続してください。"
     },
     "launchAtStartup": {

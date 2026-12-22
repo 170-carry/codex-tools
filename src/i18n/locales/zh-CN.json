@@ -514,8 +514,8 @@
     "languageSubtitle": "选择界面语言",
     "close": "关闭设置",
     "fastMode": {
-      "label": "快速模式（1.5×）",
-      "description": "从下一次请求起使用优先处理，可能消耗更多额度。关闭后恢复标准速度。",
+      "label": "快速模式",
+      "description": "保存后重新打开 Codex 会话。支持快速模式的模型可能消耗更多额度。",
       "unbound": "请先将 Codex 绑定到本机 API 反代。"
     },
     "launchAtStartup": {

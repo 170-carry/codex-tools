@@ -48,6 +48,11 @@ jobs:
       - name: Rust regression tests
         run: cargo test --locked --lib
         working-directory: src-tauri
+      - name: Install model detection dependencies
+        run: npm run detector:install
+      - name: Verify model checks with synthetic responses
+        run: cargo test --locked --lib real_lmfpd_with_synthetic_responses -- --ignored
+        working-directory: src-tauri
       - name: Packaged standalone proxy check
         run: cargo check --locked --manifest-path gen/remote-build/proxyd/Cargo.toml --target-dir proxyd/target
         working-directory: src-tauri

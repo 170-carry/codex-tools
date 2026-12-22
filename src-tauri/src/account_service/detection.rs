@@ -130,7 +130,7 @@ async fn check_account(
     }
     {
         let _guard = state.store_lock.lock().await;
-        let store = load_store(app).map_err(|_| "failed")?;
+        let mut store = load_store(app).map_err(|_| "failed")?;
         if store.settings.model_detection.model != model
             || (automatic && !due(&store.settings, &account.id, now_unix_seconds()))
             || !store
@@ -140,6 +140,7 @@ async fn check_account(
         {
             return Err("cancelled");
         }
+        record_attempt(app, &mut store, &account.id)?;
     }
     let resources = app.path().resource_dir().map_err(|_| "runtime")?;
     let script = resources.join("detector/node_modules/lmfpd/bin/fpd.js");
@@ -150,6 +151,19 @@ async fn check_account(
         Path::new(env!("CARGO_MANIFEST_DIR")).join("detector/node_modules/lmfpd/bin/fpd.js")
     };
     detect(&script, auth, model).await
+}
+
+fn record_attempt(
+    app: &AppHandle,
+    store: &mut AccountsStore,
+    id: &str,
+) -> Result<(), &'static str> {
+    let attempt = classify(&store.settings, id, Err("interrupted"), now_unix_seconds());
+    store
+        .settings
+        .model_detection_results
+        .insert(id.to_owned(), attempt);
+    save_store(app, store).map_err(|_| "failed")
 }
 
 // The CLI gets a random loopback credential, never the saved bearer or refresh token.
@@ -224,7 +238,8 @@ where
             },
         ),
     );
-    let mut command = tokio::process::Command::new("node");
+    let node = crate::utils::find_command_path("node").ok_or("runtime")?;
+    let mut command = tokio::process::Command::from(crate::utils::new_background_command(node));
     command
         .arg(script)
         .args([
@@ -252,8 +267,6 @@ where
             command.env(name, value);
         }
     }
-    #[cfg(windows)]
-    command.creation_flags(0x08000000);
     let output = tokio::select! {
         _ = axum::serve(listener, router) => return Err("failed"),
         result = tokio::time::timeout(Duration::from_secs(150), command.output()) =>
@@ -432,8 +445,8 @@ mod tests {
         settings.model_detection.enabled = true;
         assert!(due(&settings, "a", 100));
         assert!(!due(&settings, "b", 100));
-        let failed = classify(&settings, "a", Err("failed"), 100);
-        settings.model_detection_results.insert("a".into(), failed);
+        let attempt = classify(&settings, "a", Err("interrupted"), 100);
+        settings.model_detection_results.insert("a".into(), attempt);
         let restored = serde_json::from_value(serde_json::to_value(settings).unwrap()).unwrap();
         assert!(!due(&restored, "a", 100 + 86399));
         assert!(due(&restored, "a", 100 + 86400));

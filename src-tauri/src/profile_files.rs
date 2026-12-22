@@ -137,7 +137,9 @@ pub(crate) fn sync_account_profile_in_store_path(
     let current_config = read_current_codex_config_optional()?;
     // MCP、hooks、features、宠物等用户配置属于共享设置；账号专属的 provider 字段
     // 仍以目标 profile 为准，避免从当前账号泄漏 Base URL 或模型配置。
-    let config_template = merge_shared_config(profile_config.as_deref(), current_config.as_deref());
+    let config_template = merge_shared_config(profile_config.as_deref(), current_config.as_deref())
+        .map(codex_catalog::shared_config_for_account)
+        .transpose()?;
     let config_text = match account.source_kind {
         AccountSourceKind::Chatgpt => build_chatgpt_profile_config(config_template.as_deref()),
         AccountSourceKind::Relay => build_relay_profile_config(

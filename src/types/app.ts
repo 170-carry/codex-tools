@@ -502,7 +502,7 @@ export type ModelWarning = {
 export type ModelDetectionResult = {
   model: string;
   checkedAt: number;
-  status: "matched" | "suspected" | "uncertain" | "auth" | "timeout" | "runtime" | "failed";
+  status: "matched" | "suspected" | "uncertain" | "auth" | "timeout" | "runtime" | "failed" | "interrupted";
   candidate: string | null;
   probability: number | null;
   warning: ModelWarning | null;

@@ -1533,10 +1533,6 @@ async fn send_responses_request(
         agy::send(context, key, route, local, headers, payload, false).await?
     } else {
         agy::convert_history_for_openai(payload);
-        #[cfg(feature = "desktop")]
-        if context.storage.sync_active_auth_on_refresh {
-            codex_binding::apply_fast_mode(context, key, payload).await;
-        }
         let (candidate, response) = send_codex_request_over_candidates(
             context,
             key,

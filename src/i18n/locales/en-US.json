@@ -514,8 +514,8 @@
     "languageSubtitle": "Choose the interface language.",
     "close": "Close settings",
     "fastMode": {
-      "label": "Fast mode (1.5×)",
-      "description": "Prioritize the next and subsequent requests. This may use more credits. Turn off for standard speed.",
+      "label": "Fast mode",
+      "description": "Reopen the Codex session after saving. Supported models may use more credits in Fast mode.",
       "unbound": "Bind Codex to the local API proxy first."
     },
     "launchAtStartup": {

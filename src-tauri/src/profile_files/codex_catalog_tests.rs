@@ -193,10 +193,24 @@ fn fast_mode_round_trips_only_the_active_service_tier() {
         assert_eq!(fast_mode(&read()), Some(enabled));
         assert_eq!(fixture.bound_key().as_deref(), Some("test-key"));
         let expected = if enabled {
-            original.replace("default", "priority")
+            original.replace("default", "fast")
         } else {
             original.clone()
         };
         assert_eq!(fs::read_to_string(&config).unwrap(), expected);
     }
+}
+
+#[test]
+fn restores_original_service_tier_without_resetting_other_settings() {
+    let raw = "service_tier = 'fast'\nmodel = 'custom'\n";
+    let mut document = raw.parse::<DocumentMut>().unwrap();
+    restore_service_tier(
+        &mut document,
+        Some("service_tier = 'flex'\nmodel = 'old'\n"),
+    );
+    assert_eq!(document["service_tier"].as_str(), Some("flex"));
+    assert_eq!(document["model"].as_str(), Some("custom"));
+    restore_service_tier(&mut document, None);
+    assert!(document.get("service_tier").is_none());
 }

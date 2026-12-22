@@ -6,7 +6,7 @@ export const detectionCopy = {
     rule: "仅在三条样本有效、置信度达标且指纹与预期模型不符时标记。指纹差异不能证明模型能力下降。",
     matched: "指纹匹配", suspected: "疑似降智", uncertain: "证据不足", auth: "请重新登录",
     timeout: "检测超时", failed: "检测失败", runtime: "请检查 Node.js 22+ 和 lmfpd", empty: "暂无 ChatGPT 账号",
-    prior: "上次告警", never: "尚未检测",
+    interrupted: "检测中断", prior: "上次告警", never: "尚未检测",
   },
   "en-US": {
     title: "Model checks", auto: "Check selected accounts periodically", model: "Expected model", interval: "Interval",
@@ -15,7 +15,7 @@ export const detectionCopy = {
     rule: "A warning requires 3 valid samples and a confident mismatch. A fingerprint difference alone cannot prove a downgrade.",
     matched: "Match", suspected: "Possible downgrade", uncertain: "Inconclusive", auth: "Sign in again",
     timeout: "Timed out", failed: "Check failed", runtime: "Check Node.js 22+ and lmfpd", empty: "No ChatGPT accounts",
-    prior: "Previous warning", never: "Unchecked",
+    interrupted: "Check interrupted", prior: "Previous warning", never: "Unchecked",
   },
   "ja-JP": {
     title: "モデルの検査", auto: "選択したアカウントを定期的に検査", model: "想定モデル", interval: "検査間隔",
@@ -24,7 +24,7 @@ export const detectionCopy = {
     rule: "有効な回答が 3 件あり、高い信頼度でモデルが異なる場合に警告します。能力の低下を証明するものではありません。",
     matched: "一致", suspected: "性能低下の疑い", uncertain: "判定保留", auth: "再ログインしてください",
     timeout: "タイムアウト", failed: "検査失敗", runtime: "Node.js 22+ と lmfpd を確認", empty: "ChatGPT アカウントがありません",
-    prior: "前回の警告", never: "未検査",
+    interrupted: "検査中断", prior: "前回の警告", never: "未検査",
   },
   "ko-KR": {
     title: "모델 검사", auto: "선택한 계정 정기 검사", model: "예상 모델", interval: "검사 주기",
@@ -33,7 +33,7 @@ export const detectionCopy = {
     rule: "유효한 표본 3개에서 신뢰도 기준을 충족한 불일치만 표시합니다. 지문 차이만으로 성능 저하를 입증할 수 없습니다.",
     matched: "일치", suspected: "성능 저하 의심", uncertain: "판단 보류", auth: "다시 로그인하세요",
     timeout: "시간 초과", failed: "검사 실패", runtime: "Node.js 22+ 및 lmfpd 확인", empty: "ChatGPT 계정 없음",
-    prior: "이전 경고", never: "검사 전",
+    interrupted: "검사 중단", prior: "이전 경고", never: "검사 전",
   },
   "ru-RU": {
     title: "Проверка модели", auto: "Периодически проверять выбранные аккаунты", model: "Ожидаемая модель", interval: "Интервал",
@@ -42,6 +42,6 @@ export const detectionCopy = {
     rule: "Предупреждение требует трёх пригодных ответов и уверенного несовпадения. Различие отпечатков не доказывает снижение качества.",
     matched: "Совпадение", suspected: "Возможно снижение качества", uncertain: "Мало данных", auth: "Войдите заново",
     timeout: "Время истекло", failed: "Ошибка проверки", runtime: "Проверьте Node.js 22+ и lmfpd", empty: "Нет аккаунтов ChatGPT",
-    prior: "Прошлое предупреждение", never: "Не проверено",
+    interrupted: "Проверка прервана", prior: "Прошлое предупреждение", never: "Не проверено",
   },
 };

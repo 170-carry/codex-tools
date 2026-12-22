@@ -2,6 +2,14 @@
 
 ### Released
 
+- v3.3.4
+
+1. 设置新增按 ChatGPT 账号检测模型指纹。可立即检测，也可为所选账号开启定时检测。采样每次最多请求 3 次，可能消耗额度，需要本机 Node.js 22 或更新版本。（#268）
+2. 本机 API 反代新增 Codex 快速模式开关。保存后重新打开 Codex 会话即可使用，仍遵循平台 Key 的服务等级权限。（#270）
+
+1. Check the model fingerprint for each ChatGPT account from Settings. Run a check now or enable scheduled checks for selected accounts. Each check makes up to three requests, can consume quota, and requires Node.js 22 or newer. (#268)
+2. Add a Fast mode switch for Codex bound to the local API proxy. Reopen the Codex session after saving. The proxy continues to enforce each key's allowed service tiers. (#270)
+
 - v3.3.3
 
 1. Antigravity 新增定时唤醒，默认开启，每天本地时间 09:00 执行。Codex Tools 运行时会通过当前登录的 agy CLI 账号发送一次简短请求，消耗额度。可在「Antigravity → 定时唤醒」修改时间或关闭。（#264）

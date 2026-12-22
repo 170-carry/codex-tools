@@ -1,7 +1,7 @@
 {
   "name": "codex-tools",
   "private": true,
-  "version": "3.3.3",
+  "version": "3.3.4",
   "license": "MIT",
   "homepage": "https://github.com/170-carry/codex-tools",
   "bugs": {
@@ -14,7 +14,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "detector:install": "npm ci --prefix src-tauri/detector --ignore-scripts --no-audit --no-fund",
+    "detector:install": "npm ci --prefix src-tauri/detector --ignore-scripts --no-audit --no-fund --bin-links=false",
     "dev:desktop": "powershell -ExecutionPolicy Bypass -File ./scripts/dev-preview.ps1",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
