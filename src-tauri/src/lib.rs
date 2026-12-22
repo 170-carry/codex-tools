@@ -43,6 +43,7 @@ mod token_usage;
 mod tray;
 mod tray_visual;
 mod usage;
+mod usage_archive;
 mod utils;
 mod window_state;
 #[cfg(target_os = "windows")]
@@ -844,11 +845,41 @@ async fn warmup_account(
     Ok(result)
 }
 
+fn schedule_codex_cost_analytics_archive_sync() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    static IN_FLIGHT: AtomicBool = AtomicBool::new(false);
+    if IN_FLIGHT
+        .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+        .is_err()
+    {
+        return;
+    }
+
+    tauri::async_runtime::spawn_blocking(move || {
+        struct ResetGuard;
+        impl Drop for ResetGuard {
+            fn drop(&mut self) {
+                IN_FLIGHT.store(false, Ordering::Release);
+            }
+        }
+        let _guard = ResetGuard;
+        if let Err(error) =
+            token_usage::collect_codex_cost_analytics_snapshot_with_progress(None, |_| {})
+        {
+            log::warn!("后台同步 Codex 分析归档失败: {error}");
+        }
+    });
+}
+
 #[tauri::command]
 async fn get_codex_token_usage() -> Result<token_usage::CodexTokenUsageSnapshot, String> {
-    tauri::async_runtime::spawn_blocking(token_usage::collect_codex_token_usage_snapshot)
-        .await
-        .map_err(|error| format!("统计 Codex token 用量失败: {error}"))?
+    let snapshot =
+        tauri::async_runtime::spawn_blocking(token_usage::collect_codex_token_usage_snapshot)
+            .await
+            .map_err(|error| format!("统计 Codex token 用量失败: {error}"))??;
+    schedule_codex_cost_analytics_archive_sync();
+    Ok(snapshot)
 }
 
 #[tauri::command]
@@ -992,16 +1023,34 @@ async fn delete_codex_session(
 ) -> Result<DeleteCodexSessionResult, String> {
     let cache_path = codex_cost_analytics_cache_path(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
-        let codex_dir = app_paths::codex_dir()?;
-        let roots = [
-            codex_dir.join("sessions"),
-            codex_dir.join("archived_sessions"),
-        ];
-        let deleted_path = delete_codex_session_from_roots(
-            &roots,
-            std::path::Path::new(&source_path),
-            &session_id,
-        )?;
+        let trimmed_session_id = session_id.trim();
+        if trimmed_session_id.is_empty() {
+            return Err("会话 ID 为空".to_string());
+        }
+        let deleted_path = if source_path.trim().is_empty() {
+            let archive_db = crate::usage_archive::default_archive_db_path()?;
+            crate::usage_archive::delete_archived_session(&archive_db, trimmed_session_id)?;
+            String::new()
+        } else {
+            let codex_dir = app_paths::codex_dir()?;
+            let roots = [
+                codex_dir.join("sessions"),
+                codex_dir.join("archived_sessions"),
+            ];
+            let path = delete_codex_session_from_roots(
+                &roots,
+                std::path::Path::new(&source_path),
+                trimmed_session_id,
+            )?;
+            if let Ok(archive_db) = crate::usage_archive::default_archive_db_path() {
+                if let Err(error) =
+                    crate::usage_archive::delete_archived_session(&archive_db, trimmed_session_id)
+                {
+                    log::warn!("清理已删除会话的本地归档失败: {error}");
+                }
+            }
+            path.to_string_lossy().to_string()
+        };
         match std::fs::remove_file(&cache_path) {
             Ok(()) => {}
             Err(error) if error.kind() == ErrorKind::NotFound => {}
@@ -1014,8 +1063,8 @@ async fn delete_codex_session(
         }
 
         Ok(DeleteCodexSessionResult {
-            session_id,
-            deleted_path: deleted_path.to_string_lossy().to_string(),
+            session_id: trimmed_session_id.to_string(),
+            deleted_path,
         })
     })
     .await

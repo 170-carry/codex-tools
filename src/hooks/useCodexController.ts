@@ -288,6 +288,12 @@ export function useCodexController(
   const [costAnalyticsProgress, setCostAnalyticsProgress] =
     useState<CodexCostAnalyticsProgress | null>(null);
   const costAnalyticsRefreshInFlightRef = useRef(false);
+  const costAnalyticsRefreshPromiseRef = useRef<
+    Promise<CodexCostAnalyticsSnapshot | null> | null
+  >(null);
+  const costAnalyticsLatestProgressRef =
+    useRef<CodexCostAnalyticsProgress | null>(null);
+  const costAnalyticsProgressClearTimerRef = useRef<number | null>(null);
   const [apiProxyUsageRange, setApiProxyUsageRange] =
     useState<ApiProxyUsageRange>(DEFAULT_API_PROXY_USAGE_RANGE);
   const [apiProxyUsageMetric, setApiProxyUsageMetric] =
@@ -916,48 +922,74 @@ export function useCodexController(
 
   const refreshCostAnalytics = useCallback(
     async (quiet = false) => {
+      const initialProgress: CodexCostAnalyticsProgress = {
+        stage: "scanning",
+        processedFiles: 0,
+        totalFiles: 0,
+        percent: 0,
+        currentPath: null,
+      };
       if (costAnalyticsRefreshInFlightRef.current) {
-        return null;
+        if (!quiet && !costAnalyticsProgressVisibleRef.current) {
+          if (costAnalyticsProgressClearTimerRef.current !== null) {
+            window.clearTimeout(costAnalyticsProgressClearTimerRef.current);
+            costAnalyticsProgressClearTimerRef.current = null;
+          }
+          costAnalyticsProgressVisibleRef.current = true;
+          setCostAnalyticsLoading(true);
+          setCostAnalyticsProgress(
+            costAnalyticsLatestProgressRef.current ?? initialProgress,
+          );
+        }
+        return costAnalyticsRefreshPromiseRef.current;
+      }
+      if (costAnalyticsProgressClearTimerRef.current !== null) {
+        window.clearTimeout(costAnalyticsProgressClearTimerRef.current);
+        costAnalyticsProgressClearTimerRef.current = null;
       }
       costAnalyticsRefreshInFlightRef.current = true;
       costAnalyticsProgressVisibleRef.current = !quiet;
+      costAnalyticsLatestProgressRef.current = initialProgress;
       if (!quiet) {
         setCostAnalyticsLoading(true);
-        setCostAnalyticsProgress({
-          stage: "scanning",
-          processedFiles: 0,
-          totalFiles: 0,
-          percent: 0,
-          currentPath: null,
-        });
+        setCostAnalyticsProgress(initialProgress);
       }
-      try {
-        const data = await projectCommands.current.invoke<CodexCostAnalyticsSnapshot>(
-          "refresh_codex_cost_analytics",
-        );
-        setCostAnalytics(data);
-        setCostAnalyticsError(null);
-        return data;
-      } catch (error) {
-        const localized = localizeError(String(error));
-        setCostAnalyticsError(localized);
-        if (!quiet) {
-          setNotice({
-            type: "error",
-            message: copy.notices.refreshFailed(localized),
-          });
+      const task = (async () => {
+        try {
+          const data = await projectCommands.current.invoke<CodexCostAnalyticsSnapshot>(
+            "refresh_codex_cost_analytics",
+          );
+          setCostAnalytics(data);
+          setCostAnalyticsError(null);
+          return data;
+        } catch (error) {
+          const localized = localizeError(String(error));
+          setCostAnalyticsError(localized);
+          if (costAnalyticsProgressVisibleRef.current) {
+            setNotice({
+              type: "error",
+              message: copy.notices.refreshFailed(localized),
+            });
+          }
+          return null;
+        } finally {
+          costAnalyticsRefreshInFlightRef.current = false;
+          costAnalyticsRefreshPromiseRef.current = null;
+          costAnalyticsLatestProgressRef.current = null;
+          const shouldClearVisibleProgress =
+            costAnalyticsProgressVisibleRef.current;
+          costAnalyticsProgressVisibleRef.current = false;
+          setCostAnalyticsLoading(false);
+          if (shouldClearVisibleProgress) {
+            costAnalyticsProgressClearTimerRef.current = window.setTimeout(() => {
+              costAnalyticsProgressClearTimerRef.current = null;
+              setCostAnalyticsProgress(null);
+            }, 600);
+          }
         }
-        return null;
-      } finally {
-        costAnalyticsRefreshInFlightRef.current = false;
-        const shouldClearVisibleProgress =
-          costAnalyticsProgressVisibleRef.current;
-        costAnalyticsProgressVisibleRef.current = false;
-        setCostAnalyticsLoading(false);
-        if (shouldClearVisibleProgress) {
-          window.setTimeout(() => setCostAnalyticsProgress(null), 600);
-        }
-      }
+      })();
+      costAnalyticsRefreshPromiseRef.current = task;
+      return task;
     },
     [copy.notices, localizeError],
   );
@@ -1694,7 +1726,11 @@ export function useCodexController(
     void listen<CodexCostAnalyticsProgress>(
       "codex-cost-analytics-progress",
       (event) => {
-        if (!disposed && costAnalyticsProgressVisibleRef.current) {
+        if (disposed) {
+          return;
+        }
+        costAnalyticsLatestProgressRef.current = event.payload;
+        if (costAnalyticsProgressVisibleRef.current) {
           setCostAnalyticsProgress(event.payload);
         }
       },
@@ -1710,6 +1746,10 @@ export function useCodexController(
 
     return () => {
       disposed = true;
+      if (costAnalyticsProgressClearTimerRef.current !== null) {
+        window.clearTimeout(costAnalyticsProgressClearTimerRef.current);
+        costAnalyticsProgressClearTimerRef.current = null;
+      }
       if (unlisten) {
         void unlisten();
       }

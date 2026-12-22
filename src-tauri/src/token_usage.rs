@@ -294,10 +294,12 @@ pub(crate) fn collect_codex_token_usage_snapshot() -> Result<CodexTokenUsageSnap
             log::warn!("Token 用量缓存锁异常，继续使用恢复后的缓存");
             poisoned.into_inner()
         });
-    Ok(scan_codex_token_usage_roots_with_cache(
+    let archive_db = crate::usage_archive::default_archive_db_path().ok();
+    Ok(scan_codex_token_usage_roots_with_cache_and_archive(
         &roots,
         now_unix_seconds(),
         &mut cache,
+        archive_db.as_deref(),
     ))
 }
 
@@ -311,6 +313,15 @@ fn scan_codex_token_usage_roots_with_cache(
     roots: &[PathBuf],
     now: i64,
     cache: &mut TokenUsageCache,
+) -> CodexTokenUsageSnapshot {
+    scan_codex_token_usage_roots_with_cache_and_archive(roots, now, cache, None)
+}
+
+fn scan_codex_token_usage_roots_with_cache_and_archive(
+    roots: &[PathBuf],
+    now: i64,
+    cache: &mut TokenUsageCache,
+    archive_db: Option<&Path>,
 ) -> CodexTokenUsageSnapshot {
     let mut file_paths = Vec::new();
     let mut failed_path_count = 0;
@@ -373,7 +384,13 @@ fn scan_codex_token_usage_roots_with_cache(
         .filter_map(|(path, _)| cache.files.get(path).map(|cached| &cached.parsed))
         .collect();
 
-    build_codex_token_usage_snapshot(&parsed_files, now, source_path_count, failed_path_count)
+    build_codex_token_usage_snapshot(
+        &parsed_files,
+        now,
+        source_path_count,
+        failed_path_count,
+        archive_db,
+    )
 }
 
 fn build_codex_token_usage_snapshot(
@@ -381,6 +398,7 @@ fn build_codex_token_usage_snapshot(
     now: i64,
     source_path_count: usize,
     failed_path_count: usize,
+    archive_db: Option<&Path>,
 ) -> CodexTokenUsageSnapshot {
     let mut snapshot = CodexTokenUsageSnapshot {
         updated_at: now,
@@ -417,6 +435,7 @@ fn build_codex_token_usage_snapshot(
         .collect::<Vec<_>>();
     let ownerships = derive_session_ownerships(&lineage_nodes);
 
+    let mut live_archive: Vec<ArchivedTokenSession> = Vec::new();
     for (session_index, session) in files.iter().enumerate() {
         let ownership = ownerships[session_index];
         if ownership.unresolved {
@@ -426,6 +445,13 @@ fn build_codex_token_usage_snapshot(
         let delta_result =
             derive_confirmed_token_deltas(&session.events, ownership.inherited_record_end);
         snapshot.unresolved_usage_event_count += delta_result.unresolved_event_count;
+        if archive_db.is_some() && !delta_result.events.is_empty() {
+            live_archive.push(encode_token_session(
+                &session.session_id,
+                session.creator_account_id.clone(),
+                &delta_result.events,
+            ));
+        }
         let mut account = session.creator_account_id.as_ref().map(|account_id| {
             accounts
                 .entry(account_id.clone())
@@ -462,8 +488,115 @@ fn build_codex_token_usage_snapshot(
         }
     }
 
+    if let Some(db_path) = archive_db {
+        let live_refs: Vec<(String, i64, usize, &ArchivedTokenSession)> = live_archive
+            .iter()
+            .map(|s| (s.session_id.clone(), s.updated_at, s.events.len(), s))
+            .collect();
+        match crate::usage_archive::sync_token_sessions(db_path, &live_refs) {
+            Ok(archived_only) => {
+                for archived in archived_only {
+                    let events = decode_token_events(&archived.events);
+                    let mut account = archived.creator_account_id.as_ref().map(|account_id| {
+                        accounts
+                            .entry(account_id.clone())
+                            .or_insert_with(|| CodexAccountTokenUsage::new(account_id.clone()))
+                    });
+                    for event in &events {
+                        if let Some(account) = account.as_deref_mut() {
+                            account.observe(event, last_24h_start, last_7d_start, last_30d_start);
+                        }
+                        snapshot.event_count += 1;
+                        if event.timestamp >= last_24h_start {
+                            snapshot.last_24h.add(&event.total);
+                        }
+                        if event.timestamp >= last_3d_start {
+                            snapshot.last_3d.add(&event.total);
+                        }
+                        if event.timestamp >= last_7d_start {
+                            snapshot.last_7d.add(&event.total);
+                        }
+                        if event.timestamp >= last_30d_start {
+                            snapshot.last_30d.add(&event.total);
+                        }
+                    }
+                    if let Some(latest_session) = latest_confirmed_token_session(&events) {
+                        let should_replace = snapshot
+                            .latest_session
+                            .as_ref()
+                            .map(|current| latest_session.updated_at > current.updated_at)
+                            .unwrap_or(true);
+                        if should_replace {
+                            snapshot.latest_session = Some(latest_session);
+                        }
+                    }
+                }
+            }
+            Err(error) => log::warn!("同步本地 Token 归档库失败，仅使用当前扫描结果: {error}"),
+        }
+    }
+
     snapshot.accounts = finish_accounts(accounts);
     snapshot
+}
+
+type CompactTokenEvent = (i64, Option<i64>, u64, u64, u64, u64, u64);
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+struct ArchivedTokenSession {
+    session_id: String,
+    creator_account_id: Option<String>,
+    updated_at: i64,
+    events: Vec<CompactTokenEvent>,
+}
+
+fn encode_token_session(
+    session_id: &str,
+    creator_account_id: Option<String>,
+    events: &[ConfirmedTokenDelta],
+) -> ArchivedTokenSession {
+    let mut updated_at = 0i64;
+    let encoded = events
+        .iter()
+        .map(|ev| {
+            updated_at = updated_at.max(ev.timestamp);
+            (
+                ev.timestamp,
+                ev.duration_ms,
+                ev.total.input_tokens,
+                ev.total.cached_input_tokens,
+                ev.total.output_tokens,
+                ev.total.reasoning_output_tokens,
+                ev.total.total_tokens,
+            )
+        })
+        .collect();
+    ArchivedTokenSession {
+        session_id: session_id.to_string(),
+        creator_account_id,
+        updated_at,
+        events: encoded,
+    }
+}
+
+fn decode_token_events(events: &[CompactTokenEvent]) -> Vec<ConfirmedTokenDelta> {
+    events
+        .iter()
+        .map(|&(timestamp, duration_ms, input_tokens, cached_input_tokens, output_tokens, reasoning_output_tokens, total_tokens)| {
+            ConfirmedTokenDelta {
+                timestamp,
+                duration_ms,
+                total: CodexTokenTotals {
+                    input_tokens,
+                    cached_input_tokens,
+                    output_tokens,
+                    reasoning_output_tokens,
+                    total_tokens,
+                },
+            }
+        })
+        .collect()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -741,12 +874,14 @@ where
             log::warn!("成本分析缓存锁异常，继续使用恢复后的缓存");
             poisoned.into_inner()
         });
-    Ok(scan_codex_cost_analytics_roots_with_cache(
+    let archive_db = crate::usage_archive::default_archive_db_path().ok();
+    Ok(scan_codex_cost_analytics_roots_with_cache_and_archive(
         &roots,
         now_unix_seconds(),
         weekly_budget_usd,
         &mut cache,
         on_progress,
+        archive_db.as_deref(),
     ))
 }
 
@@ -775,7 +910,28 @@ fn scan_codex_cost_analytics_roots_with_cache<F>(
     now: i64,
     weekly_budget_usd: Option<f64>,
     cache: &mut CostAnalyticsCache,
+    on_progress: F,
+) -> CodexCostAnalyticsSnapshot
+where
+    F: FnMut(CodexCostAnalyticsProgress),
+{
+    scan_codex_cost_analytics_roots_with_cache_and_archive(
+        roots,
+        now,
+        weekly_budget_usd,
+        cache,
+        on_progress,
+        None,
+    )
+}
+
+fn scan_codex_cost_analytics_roots_with_cache_and_archive<F>(
+    roots: &[PathBuf],
+    now: i64,
+    weekly_budget_usd: Option<f64>,
+    cache: &mut CostAnalyticsCache,
     mut on_progress: F,
+    archive_db: Option<&Path>,
 ) -> CodexCostAnalyticsSnapshot
 where
     F: FnMut(CodexCostAnalyticsProgress),
@@ -886,6 +1042,33 @@ where
         log::info!(
             "成本分析已排除 {removed_replayed_event_count} 条 fork 会话复制的历史 Token 事件"
         );
+    }
+
+    if let Some(db_path) = archive_db {
+        let live_payloads: Vec<ArchivedAnalyticsSession> = parsed_files
+            .iter()
+            .filter(|p| !p.events.is_empty())
+            .map(encode_analytics_session)
+            .collect();
+        let live_refs: Vec<(String, i64, usize, &ArchivedAnalyticsSession)> = live_payloads
+            .iter()
+            .map(|p| {
+                (
+                    p.session.session_id.clone(),
+                    p.session.updated_at.unwrap_or(0),
+                    p.events.len(),
+                    p,
+                )
+            })
+            .collect();
+        match crate::usage_archive::sync_analytics_sessions(db_path, &live_refs) {
+            Ok(archived_only) => {
+                for archived in archived_only {
+                    parsed_files.push(decode_analytics_session(archived));
+                }
+            }
+            Err(error) => log::warn!("同步本地分析归档库失败，仅使用当前扫描结果: {error}"),
+        }
     }
 
     let mut event_count = 0usize;
@@ -1182,6 +1365,148 @@ struct ParsedAnalyticsSessionFile {
     responses: ResponseUsage,
     events: Vec<AnalyticsTokenEvent>,
     prompt_keys: Vec<String>,
+}
+
+type CompactAnalyticsEvent = (i64, u32, u32, u64, u64, u64, u64, u64, f64);
+
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+struct ArchivedPrompt {
+    key: String,
+    chars: usize,
+    preview: String,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+struct ArchivedAnalyticsSession {
+    session: CodexSessionCostBreakdown,
+    #[serde(default)]
+    models: Vec<String>,
+    #[serde(default)]
+    prompts: Vec<ArchivedPrompt>,
+    #[serde(default)]
+    events: Vec<CompactAnalyticsEvent>,
+}
+
+fn encode_analytics_session(parsed: &ParsedAnalyticsSessionFile) -> ArchivedAnalyticsSession {
+    let mut models: Vec<String> = Vec::new();
+    let mut model_idx_map: HashMap<&str, u32> = HashMap::new();
+    let mut prompts: Vec<ArchivedPrompt> = Vec::new();
+    let mut prompt_idx_map: HashMap<&str, u32> = HashMap::new();
+
+    let events = parsed
+        .events
+        .iter()
+        .map(|ev| {
+            let m_idx = *model_idx_map.entry(ev.model.as_str()).or_insert_with(|| {
+                let idx = models.len() as u32;
+                models.push(ev.model.clone());
+                idx
+            });
+            let p_idx = *prompt_idx_map
+                .entry(ev.prompt_key.as_str())
+                .or_insert_with(|| {
+                    let idx = prompts.len() as u32;
+                    prompts.push(ArchivedPrompt {
+                        key: ev.prompt_key.clone(),
+                        chars: ev.prompt_chars,
+                        preview: ev.prompt_preview.clone(),
+                    });
+                    idx
+                });
+            (
+                ev.timestamp,
+                m_idx,
+                p_idx,
+                ev.total.input_tokens,
+                ev.total.cached_input_tokens,
+                ev.total.output_tokens,
+                ev.total.reasoning_output_tokens,
+                ev.total.total_tokens,
+                ev.cost_usd,
+            )
+        })
+        .collect();
+
+    let mut session = parsed.session.clone();
+    session.source_path.clear();
+
+    ArchivedAnalyticsSession {
+        session,
+        models,
+        prompts,
+        events,
+    }
+}
+
+fn decode_analytics_session(mut archived: ArchivedAnalyticsSession) -> ParsedAnalyticsSessionFile {
+    archived.session.source_path.clear();
+    let session_id = archived.session.session_id.clone();
+    let project_path = archived.session.project_path.clone();
+    let project_name = archived.session.project_name.clone();
+    let prompt_keys: Vec<String> = archived.prompts.iter().map(|p| p.key.clone()).collect();
+
+    let events = archived
+        .events
+        .into_iter()
+        .enumerate()
+        .map(
+            |(
+                record_index,
+                (
+                    timestamp,
+                    model_idx,
+                    prompt_idx,
+                    input_tokens,
+                    cached_input_tokens,
+                    output_tokens,
+                    reasoning_output_tokens,
+                    total_tokens,
+                    cost_usd,
+                ),
+            )| {
+                let model = archived
+                    .models
+                    .get(model_idx as usize)
+                    .cloned()
+                    .unwrap_or_else(|| archived.session.model.clone());
+                let prompt = archived.prompts.get(prompt_idx as usize);
+                AnalyticsTokenEvent {
+                    record_index,
+                    timestamp,
+                    session_id: session_id.clone(),
+                    project_path: project_path.clone(),
+                    project_name: project_name.clone(),
+                    model,
+                    prompt_key: prompt.map(|p| p.key.clone()).unwrap_or_default(),
+                    prompt_preview: prompt.map(|p| p.preview.clone()).unwrap_or_default(),
+                    prompt_chars: prompt.map(|p| p.chars).unwrap_or(0),
+                    total: CodexTokenTotals {
+                        input_tokens,
+                        cached_input_tokens,
+                        output_tokens,
+                        reasoning_output_tokens,
+                        total_tokens,
+                    },
+                    cumulative_total: None,
+                    cost_usd,
+                    source_path: String::new(),
+                }
+            },
+        )
+        .collect();
+
+    ParsedAnalyticsSessionFile {
+        session: archived.session,
+        payload_session_id: None,
+        filename_session_id: None,
+        parent_thread_id: None,
+        identity_trusted: true,
+        record_hashes: Vec::new(),
+        responses: ResponseUsage::default(),
+        events,
+        prompt_keys,
+    }
 }
 
 #[derive(Clone)]
@@ -3084,6 +3409,104 @@ mod tests {
         assert_eq!(old.last_7d.total_tokens, 0);
         assert_eq!(old.budget_period_cost_usd, 0.0);
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn archive_preserves_deleted_session_logs_and_respects_explicit_delete() {
+        let root = unique_temp_dir();
+        let sessions = root.join("sessions");
+        let db_path = root.join("archive.sqlite3");
+        fs::create_dir_all(&sessions).unwrap();
+
+        let now = parse_timestamp("2026-12-22T12:00:00Z").unwrap();
+        let file_a = sessions.join("rollout-2026-12-22T10-00-00-019cf772-aaaa-7000-8000-000000000001.jsonl");
+        let file_b = sessions.join("rollout-2026-12-22T11-00-00-019cf772-bbbb-7000-8000-000000000002.jsonl");
+        fs::write(
+            &file_a,
+            concat!(
+                "{\"timestamp\":\"2026-12-22T10:00:00Z\",\"type\":\"session_meta\",\"payload\":{\"id\":\"019cf772-aaaa-7000-8000-000000000001\",\"cwd\":\"E:/proj-a\"}}\n",
+                "{\"timestamp\":\"2026-12-22T10:00:05Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"total_token_usage\":{\"input_tokens\":1000,\"cached_input_tokens\":200,\"output_tokens\":100,\"total_tokens\":1100},\"last_token_usage\":{\"input_tokens\":1000,\"cached_input_tokens\":200,\"output_tokens\":100,\"total_tokens\":1100}}}}\n",
+            ),
+        )
+        .unwrap();
+        fs::write(
+            &file_b,
+            concat!(
+                "{\"timestamp\":\"2026-12-22T11:00:00Z\",\"type\":\"session_meta\",\"payload\":{\"id\":\"019cf772-bbbb-7000-8000-000000000002\",\"cwd\":\"E:/proj-b\"}}\n",
+                "{\"timestamp\":\"2026-12-22T11:00:05Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"total_token_usage\":{\"input_tokens\":2000,\"cached_input_tokens\":500,\"output_tokens\":200,\"total_tokens\":2200},\"last_token_usage\":{\"input_tokens\":2000,\"cached_input_tokens\":500,\"output_tokens\":200,\"total_tokens\":2200}}}}\n",
+            ),
+        )
+        .unwrap();
+
+        let snap1 = scan_codex_token_usage_roots_with_cache_and_archive(
+            std::slice::from_ref(&sessions),
+            now,
+            &mut TokenUsageCache::default(),
+            Some(&db_path),
+        );
+        assert_eq!(snap1.last_24h.total_tokens, 3300);
+        let analytics1 = scan_codex_cost_analytics_roots_with_cache_and_archive(
+            std::slice::from_ref(&sessions),
+            now,
+            None,
+            &mut CostAnalyticsCache::default(),
+            |_| {},
+            Some(&db_path),
+        );
+        assert_eq!(analytics1.total.total_tokens, 3300);
+        assert_eq!(analytics1.sessions.len(), 2);
+
+        // Delete session A log from disk — archive must preserve its totals and analytics session.
+        fs::remove_file(&file_a).unwrap();
+        let snap2 = scan_codex_token_usage_roots_with_cache_and_archive(
+            std::slice::from_ref(&sessions),
+            now,
+            &mut TokenUsageCache::default(),
+            Some(&db_path),
+        );
+        assert_eq!(snap2.last_24h.total_tokens, 3300);
+        let analytics2 = scan_codex_cost_analytics_roots_with_cache_and_archive(
+            std::slice::from_ref(&sessions),
+            now,
+            None,
+            &mut CostAnalyticsCache::default(),
+            |_| {},
+            Some(&db_path),
+        );
+        assert_eq!(analytics2.total.total_tokens, 3300);
+        assert_eq!(analytics2.sessions.len(), 2);
+        let archived_a = analytics2
+            .sessions
+            .iter()
+            .find(|s| s.session_id == "019cf772-aaaa-7000-8000-000000000001")
+            .expect("archived session a");
+        assert!(archived_a.source_path.is_empty());
+
+        // Explicit UI deletion removes it from archive too.
+        crate::usage_archive::delete_archived_session(
+            &db_path,
+            "019cf772-aaaa-7000-8000-000000000001",
+        )
+        .unwrap();
+        let snap3 = scan_codex_token_usage_roots_with_cache_and_archive(
+            std::slice::from_ref(&sessions),
+            now,
+            &mut TokenUsageCache::default(),
+            Some(&db_path),
+        );
+        assert_eq!(snap3.last_24h.total_tokens, 2200);
+        let analytics3 = scan_codex_cost_analytics_roots_with_cache_and_archive(
+            std::slice::from_ref(&sessions),
+            now,
+            None,
+            &mut CostAnalyticsCache::default(),
+            |_| {},
+            Some(&db_path),
+        );
+        assert_eq!(analytics3.total.total_tokens, 2200);
+        assert_eq!(analytics3.sessions.len(), 1);
+
+        let _ = fs::remove_dir_all(root);
     }
 
     #[test]
