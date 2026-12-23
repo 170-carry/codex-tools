@@ -49,6 +49,7 @@ export function useProxyKeys({
     ],
   );
   const [newApiProxyKeyLabel, setNewApiProxyKeyLabel] = useState("");
+  const [newKeyEffort, setNewKeyEffort] = useState("");
   const [newApiProxyKeyValue, setNewApiProxyKeyValue] = useState("");
   const [apiProxyKeyLabelDrafts, setApiProxyKeyLabelDrafts] = useState<
     Record<string, string>
@@ -58,14 +59,17 @@ export function useProxyKeys({
       label: newApiProxyKeyLabel.trim() || proxyCopy.keyCreateDefaultLabel,
       key: newApiProxyKeyValue.trim() || null,
       allowedModels: [],
+      defaultReasoningEffort: newKeyEffort || null,
       allowedReasoningEfforts: [],
       allowedServiceTiers: [],
     });
     setNewApiProxyKeyLabel("");
     setNewApiProxyKeyValue("");
+    setNewKeyEffort("");
   }, [
     newApiProxyKeyLabel,
     newApiProxyKeyValue,
+    newKeyEffort,
     onCreateApiProxyKey,
     proxyCopy.keyCreateDefaultLabel,
   ]);
@@ -130,6 +134,8 @@ export function useProxyKeys({
     setNewApiProxyKeyLabel,
     newApiProxyKeyValue,
     setNewApiProxyKeyValue,
+    newKeyEffort,
+    setNewKeyEffort,
     apiProxyKeyLabelDrafts,
     setApiProxyKeyLabelDrafts,
     handleCreateApiProxyKey,

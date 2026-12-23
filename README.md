@@ -172,6 +172,8 @@ Codex Tools 可以启动本地 OpenAI 兼容反代：
 - 新增模型：`gpt-6.1-terra`、`gpt-image-2.5-sunburst`、`gpt-image-2.5-flare`（需要上游账号有对应权限）
 - GPT-5.6 模型：`gpt-5.6-sol`、`gpt-5.6-terra`、`gpt-5.6-luna`
 
+在「API 反代」创建 Key 时或在 Key 详情中，可以为默认 Key 和自建 Key 分别选择默认思考强度。客户端显式指定的强度优先，仍须符合 Key 权限和模型限制。选择「沿用原设置」恢复原有行为。
+
 `CODEX_TOOLS_PROXY_SERVICE_TIER` 可设置代理默认速度，支持 `auto`、`default` / `standard`、`fast` / `priority`、`flex`。显式请求值优先于环境变量；`fast` / `priority` 转为上游 `priority`。未设置或环境变量非法时使用 `default`，显式非法请求仍会被拒绝，Key 的速度权限继续生效。
 
 Claude Code 的 `output_config.effort` 会在显式 `reasoning_effort` / `reasoning.effort` 之后读取，`ultra` 映射为 `max`。

@@ -1228,7 +1228,7 @@ button.proxySubmenuTrigger span {
 
 .proxyKeyCreateRow {
   display: grid;
-  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.2fr) auto;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.2fr) minmax(0, 1fr) auto;
   gap: 8px;
   align-items: center;
   padding-top: 2px;

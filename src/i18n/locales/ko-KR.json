@@ -373,6 +373,8 @@
     "keyModelsLabel": "모델 범위",
     "keyModelsHelpLabel": "모델 범위 설명",
     "keyModelsHelp": "이 Key 로 호출할 수 있는 모델만 선택합니다. 선택하지 않은 모델 요청은 이 Key 에서 거부됩니다.",
+    "keyDefaultEffort": "기본 추론 강도",
+    "keyDefaultAuto": "기존 설정 (보통 xhigh)",
     "keyReasoningLabel": "추론 강도",
     "keyReasoningHelpLabel": "추론 강도 설명",
     "keyReasoningHelp": "이 Key 로 사용할 수 있는 reasoning_effort 값을 제한합니다. 모두 선택하면 추가 제한이 없습니다.",

@@ -793,19 +793,22 @@ pub(crate) async fn create_api_proxy_key_with_runtime(
     if store.keys.iter().any(|item| item.key == key) {
         return Err("平台 Key 已存在，请使用不同的 Key。".to_string());
     }
-    store.keys.push(ApiProxyKey {
+    let mut created = ApiProxyKey {
         id: uuid::Uuid::new_v4().to_string(),
         label,
         key,
         enabled: true,
         allowed_models: sanitize_api_proxy_allowed_models(input.allowed_models),
+        default_reasoning_effort: input.default_reasoning_effort,
         allowed_reasoning_efforts: sanitize_api_proxy_reasoning_efforts(
             input.allowed_reasoning_efforts,
         ),
         allowed_service_tiers: sanitize_api_proxy_service_tiers(input.allowed_service_tiers),
         created_at: now,
         updated_at: now,
-    });
+    };
+    normalize_key_default(&mut created);
+    store.keys.push(created);
     store.updated_at = now;
     save_api_proxy_key_store(storage, &store).await?;
     refresh_runtime_api_proxy_keys(storage, runtime_slot).await?;
@@ -847,6 +850,10 @@ pub(crate) async fn update_api_proxy_key_with_runtime(
     if let Some(reasoning_efforts) = input.allowed_reasoning_efforts {
         key.allowed_reasoning_efforts = sanitize_api_proxy_reasoning_efforts(reasoning_efforts);
     }
+    if let Some(effort) = input.default_reasoning_effort {
+        key.default_reasoning_effort = Some(effort);
+    }
+    normalize_key_default(key);
     if let Some(service_tiers) = input.allowed_service_tiers {
         key.allowed_service_tiers = sanitize_api_proxy_service_tiers(service_tiers);
     }
@@ -1362,13 +1369,14 @@ async fn chat_completions_handler(
         Err(response) => return response,
     };
 
-    let request_json =
+    let mut request_json =
         match parse_json_request_async(headers.clone(), body, context.request_body_limit_bytes)
             .await
         {
             Ok(value) => value,
             Err(response) => return response,
         };
+    apply_key_default(&mut request_json, &proxy_key, false);
     let session_affinity_key = request_session_affinity_key(&headers, &request_json);
 
     let (upstream_payload, downstream_stream) =
@@ -1452,7 +1460,7 @@ async fn responses_handler(
         Err(response) => return response,
     };
 
-    let request_json =
+    let mut request_json =
         match parse_json_request_async(headers.clone(), body, context.request_body_limit_bytes)
             .await
         {
@@ -1460,6 +1468,7 @@ async fn responses_handler(
             Err(response) => return response,
         };
 
+    apply_key_default(&mut request_json, &proxy_key, false);
     let session_affinity_key = request_session_affinity_key(&headers, &request_json);
 
     let (mut upstream_payload, downstream_stream) =
@@ -1599,12 +1608,19 @@ async fn handle_responses_compact(
     proxy_key: ApiProxyKey,
     local: Option<agy::LocalRoute>,
     headers: HeaderMap,
-    request_json: Value,
+    mut request_json: Value,
     client_wants_stream: bool,
     route: &'static str,
 ) -> Response<Body> {
     let session_affinity_key = request_session_affinity_key(&headers, &request_json);
 
+    apply_key_default(&mut request_json, &proxy_key, false);
+    if request_json["reasoning"]["effort"].is_null()
+        && request_json["reasoning_effort"].is_string()
+        && (request_json["reasoning"].is_null() || request_json["reasoning"].is_object())
+    {
+        request_json["reasoning"]["effort"] = request_json["reasoning_effort"].take();
+    }
     let mut upstream_payload = match normalize_openai_compact_request(request_json) {
         Ok(value) => value,
         Err(message) => return invalid_request_response(&message),
@@ -2019,13 +2035,14 @@ async fn anthropic_messages_handler(
         Err(response) => return response,
     };
 
-    let request_json =
+    let mut request_json =
         match parse_json_request_async(headers.clone(), body, context.request_body_limit_bytes)
             .await
         {
             Ok(value) => value,
             Err(response) => return response,
         };
+    apply_key_default(&mut request_json, &proxy_key, true);
     let session_affinity_key = request_session_affinity_key(&headers, &request_json);
     let headers = apply_anthropic_upstream_session_id(headers, &request_json);
 
@@ -2408,14 +2425,15 @@ async fn handle_responses_websocket(
     headers: HeaderMap,
 ) {
     let session_affinity_key = request_session_affinity_key_from_headers(&headers);
-    let mut upstream_payload = match receive_responses_websocket_create(&mut socket).await {
-        Ok(value) => value,
-        Err(message) => {
-            let _ = send_responses_websocket_error(&mut socket, &message).await;
-            let _ = socket.close().await;
-            return;
-        }
-    };
+    let mut upstream_payload =
+        match receive_responses_websocket_create(&mut socket, &proxy_key).await {
+            Ok(value) => value,
+            Err(message) => {
+                let _ = send_responses_websocket_error(&mut socket, &message).await;
+                let _ = socket.close().await;
+                return;
+            }
+        };
     let session_affinity_key = session_affinity_key
         .or_else(|| request_session_affinity_key_from_payload(&upstream_payload));
 
@@ -2463,16 +2481,17 @@ async fn handle_responses_websocket(
     let _ = socket.close().await;
 }
 
-async fn receive_responses_websocket_create(socket: &mut AxumWebSocket) -> Result<Value, String> {
+async fn receive_responses_websocket_create(
+    socket: &mut AxumWebSocket,
+    key: &ApiProxyKey,
+) -> Result<Value, String> {
     while let Some(message) = socket.recv().await {
         let message = message.map_err(|error| format!("读取 WebSocket 首帧失败: {error}"))?;
         match message {
             AxumWebSocketMessage::Text(text) => {
-                return normalize_responses_websocket_create(text.as_bytes())
+                return websocket_create_for_key(text.as_bytes(), key)
             }
-            AxumWebSocketMessage::Binary(bytes) => {
-                return normalize_responses_websocket_create(&bytes)
-            }
+            AxumWebSocketMessage::Binary(bytes) => return websocket_create_for_key(&bytes, key),
             AxumWebSocketMessage::Close(_) => {
                 return Err("WebSocket 在发送 response.create 前已关闭".to_string())
             }
@@ -2483,7 +2502,12 @@ async fn receive_responses_websocket_create(socket: &mut AxumWebSocket) -> Resul
     Err("WebSocket 未收到 response.create 首帧".to_string())
 }
 
+#[cfg(test)]
 fn normalize_responses_websocket_create(bytes: &[u8]) -> Result<Value, String> {
+    websocket_create_for_key(bytes, &ApiProxyKey::default())
+}
+
+fn websocket_create_for_key(bytes: &[u8], key: &ApiProxyKey) -> Result<Value, String> {
     let mut request = serde_json::from_slice::<Value>(bytes)
         .map_err(|error| format!("WebSocket 首帧不是合法 JSON: {error}"))?;
     let object = request
@@ -2498,6 +2522,7 @@ fn normalize_responses_websocket_create(bytes: &[u8]) -> Result<Value, String> {
 
     object.insert("stream".to_string(), Value::Bool(true));
 
+    apply_key_default(&mut request, key, false);
     normalize_openai_responses_request(request).map(|(payload, _)| payload)
 }
 
@@ -4050,6 +4075,43 @@ fn request_model_or_default(object: &Map<String, Value>) -> Result<String, Strin
         Some(Value::String(model)) => Ok(model.trim().to_string()),
         Some(_) => Err("model 必须是字符串".to_string()),
     }
+}
+
+fn normalize_key_default(key: &mut ApiProxyKey) {
+    if let Some(value) = &key.default_reasoning_effort {
+        if !API_PROXY_REASONING_EFFORTS.contains(&value.as_str())
+            || (!key.allowed_reasoning_efforts.is_empty()
+                && !key.allowed_reasoning_efforts.contains(value))
+        {
+            key.default_reasoning_effort = None;
+        }
+    }
+}
+
+fn apply_key_default(request: &mut Value, key: &ApiProxyKey, anthropic: bool) {
+    let Some(effort) = &key.default_reasoning_effort else {
+        return;
+    };
+    let Some(object) = request.as_object() else {
+        return;
+    };
+    if !matches!(request_reasoning_effort(object), Ok(None)) {
+        return;
+    }
+    if anthropic
+        && (object
+            .get("output_config")
+            .and_then(|v| v.get("effort"))
+            .is_some_and(Value::is_string)
+            || object
+                .get("thinking")
+                .and_then(|v| v.get("type"))
+                .and_then(Value::as_str)
+                == Some("enabled"))
+    {
+        return;
+    }
+    request["reasoning"]["effort"] = Value::String(effort.clone());
 }
 
 fn request_reasoning_effort(object: &Map<String, Value>) -> Result<Option<&str>, String> {
@@ -6277,6 +6339,7 @@ fn normalize_api_proxy_key_store(store: &mut ApiProxyKeyStore) {
         // Persisted restrictions may refer to a discovered model currently offline.
         key.allowed_reasoning_efforts =
             sanitize_api_proxy_reasoning_efforts(key.allowed_reasoning_efforts);
+        normalize_key_default(&mut key);
         key.allowed_service_tiers = sanitize_api_proxy_service_tiers(key.allowed_service_tiers);
 
         seen_ids.insert(key.id.clone());
@@ -6298,6 +6361,7 @@ fn default_api_proxy_key(now: i64, key: Option<String>) -> ApiProxyKey {
         key: key.unwrap_or_else(generate_api_proxy_key),
         enabled: true,
         allowed_models: Vec::new(),
+        default_reasoning_effort: None,
         allowed_reasoning_efforts: Vec::new(),
         allowed_service_tiers: Vec::new(),
         created_at: now,
@@ -9535,6 +9599,7 @@ mod tests {
             key: "sk-test".to_string(),
             enabled: true,
             allowed_models: allowed_models.into_iter().map(str::to_string).collect(),
+            default_reasoning_effort: None,
             allowed_reasoning_efforts: reasoning.into_iter().map(str::to_string).collect(),
             allowed_service_tiers: service_tiers.into_iter().map(str::to_string).collect(),
             created_at: 1,
@@ -10123,6 +10188,7 @@ mod tests {
             &storage,
             &runtime_slot,
             CreateApiProxyKeyInput {
+                default_reasoning_effort: Some("high".into()),
                 label: "Tenant A".to_string(),
                 key: Some("sk-tenant-a-fixed".to_string()),
                 allowed_models: vec!["gpt-5.5".to_string(), "unknown-model".to_string()],
@@ -10144,6 +10210,7 @@ mod tests {
             .iter()
             .find(|key| key.id == tenant_id)
             .expect("created tenant key should be found by id");
+        assert_eq!(tenant.default_reasoning_effort.as_deref(), Some("high"));
         assert_eq!(tenant.allowed_models, vec!["gpt-5.5"]);
         assert_eq!(tenant.allowed_reasoning_efforts, vec!["high"]);
         assert_eq!(tenant.allowed_service_tiers, vec!["fast"]);
@@ -10152,6 +10219,7 @@ mod tests {
             &storage,
             &runtime_slot,
             UpdateApiProxyKeyInput {
+                default_reasoning_effort: None,
                 id: tenant_id.clone(),
                 label: Some("Tenant A disabled".to_string()),
                 enabled: Some(false),
@@ -10168,6 +10236,7 @@ mod tests {
             .expect("updated tenant key should still exist");
         assert_eq!(updated_tenant.label, "Tenant A disabled");
         assert!(!updated_tenant.enabled);
+        assert_eq!(updated_tenant.default_reasoning_effort, None);
         assert_eq!(updated_tenant.allowed_models, vec!["gpt-5.4"]);
         assert_eq!(updated_tenant.allowed_reasoning_efforts, vec!["low"]);
         assert_eq!(updated_tenant.allowed_service_tiers, vec!["flex"]);
@@ -10279,6 +10348,31 @@ mod tests {
 
         assert_eq!(models, vec!["gpt-image-2"]);
         assert!(error.contains("gpt-image-2"));
+    }
+
+    #[test]
+    fn api_proxy_key_default_effort_respects_client_and_key() {
+        let mut key = api_proxy_key(vec![], vec![], vec![]);
+        let mut request = json!({"model":"gpt-5.4","input":"hello"});
+        super::apply_key_default(&mut request, &key, false);
+        assert!(request.get("reasoning").is_none());
+        key.default_reasoning_effort = Some("low".into());
+        let ws =
+            super::websocket_create_for_key(&serde_json::to_vec(&request).unwrap(), &key).unwrap();
+        assert_eq!(ws["reasoning"]["effort"], "low");
+        super::apply_key_default(&mut request, &key, false);
+        let (payload, _) = normalize_openai_responses_request(request).unwrap();
+        assert_eq!(payload["reasoning"]["effort"], "low");
+        for original in [
+            json!({"reasoning":{"effort":"high"}}),
+            json!({"reasoning_effort":"high"}),
+            json!({"output_config":{"effort":"high"}}),
+            json!({"thinking":{"type":"enabled"}}),
+        ] {
+            let mut request = original.clone();
+            super::apply_key_default(&mut request, &key, true);
+            assert_eq!(request, original);
+        }
     }
 
     #[test]

@@ -40,6 +40,7 @@ pub(super) fn build_codex_proxy_config(
     current_config: Option<&str>,
     base_url: &str,
     catalog_path: &Path,
+    default_effort: Option<&str>,
 ) -> String {
     let mut document = parse_config_or_default(current_config);
     document["openai_base_url"] = value(base_url);
@@ -50,7 +51,7 @@ pub(super) fn build_codex_proxy_config(
     set_missing_string_default(
         &mut document,
         "model_reasoning_effort",
-        DEFAULT_API_PROXY_REASONING_EFFORT,
+        default_effort.unwrap_or(DEFAULT_API_PROXY_REASONING_EFFORT),
     );
     set_missing_string_default(
         &mut document,
