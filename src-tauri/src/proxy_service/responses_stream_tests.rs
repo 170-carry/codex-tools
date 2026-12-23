@@ -13,6 +13,7 @@ fn storage() -> ProxyStorageContext {
 
 fn metadata() -> ApiProxyUsageMetadata {
     ApiProxyUsageMetadata {
+        account_id: None,
         key_id: None,
         key_label: None,
         model: "gpt-6.1-sol".into(),

@@ -176,6 +176,8 @@ Codex Tools 可以启动本地 OpenAI 兼容反代：
 
 Claude Code 的 `output_config.effort` 会在显式 `reasoning_effort` / `reasoning.effort` 之后读取，`ultra` 映射为 `max`。
 
+在「用量统计 → Key 额度」或「API 反代 → 用量 → 按 Key」查看已用额度估算。表格按账号、Key 显示 5 小时和一周的消耗。每个窗口独立计算，取最近刷新时账号的已用百分比，乘以该 Key 在此窗口内占该账号全部已记录反代 Token 的比例。例如账号已用 40%，某 Key 占四分之一，则显示 10%。使用后请刷新账号额度。仅有一个账号时，缺少账号标识的旧记录归入该账号并标为「历史推算」，多账号时不分摊旧记录。快照之后的请求等待下一次刷新，缺少窗口数据时显示「未提供」。其他客户端直接使用账号、模型和缓存差异都会影响估算。
+
 更多链路说明见 [docs/api-proxy.md](docs/api-proxy.md)。
 
 ### Local Clients

@@ -1,6 +1,7 @@
 import type {
   ApiProxyStatus,
   ApiProxyKey,
+  ApiProxyKeyQuota,
   ApiProxyKeyUsageLogEntry,
   ApiProxyUsageMetric,
   ApiProxyUsageRange,
@@ -31,6 +32,7 @@ export type RemoteServerDraft = {
 export type ApiProxyPanelProps = {
   status: ApiProxyStatus;
   apiProxyKeys: ApiProxyKey[];
+  apiProxyKeyQuota: ApiProxyKeyQuota[];
   apiProxyKeyLogs: ApiProxyKeyUsageLogEntry[];
   apiProxyKeysLoading: boolean;
   apiProxyUsageStats: ApiProxyUsageStats | null;

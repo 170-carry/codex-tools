@@ -396,6 +396,16 @@ export type MessageCatalog = {
     keyRegenerate: string;
     keyDelete: string;
     keySecretLabel: string;
+    keyQuotaTab: string;
+    keyQuotaAccount: string;
+    keyQuotaSnapshot: string;
+    keyQuotaWindow: string;
+    keyQuotaHistory: string;
+    keyQuotaMissing: string;
+    keyQuota: string;
+    keyQuotaHelp: string;
+    keyWeek: string;
+    keyQuotaEmpty: string;
     keyCallsLabel: string;
     keyTokensLabel: string;
     keyLastUsedLabel: string;

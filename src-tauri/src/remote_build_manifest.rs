@@ -40,6 +40,7 @@ pub(crate) const PROXYD_BUILD_SOURCE_FILES: &[&str] = &[
     "src/proxy_service/catalog/LICENSE",
     "src/proxy_service/catalog/README.md",
     "src/proxy_service/responses_lite.rs",
+    "src/proxy_service/key_quota.rs",
     "src/proxy_service/request_policy.rs",
     "src/proxy_service/priority.rs",
     "src/proxy_service/astra_tests.rs",

@@ -30,6 +30,7 @@ export function ProxyUsage({ workspace }: { workspace: ApiProxyWorkspace }) {
       exporting={apiProxyUsageExporting}
       proxyRunning={status.running}
       apiProxyKeys={apiProxyKeys}
+      apiProxyKeyQuota={workspace.apiProxyKeyQuota}
       onSelectRange={onSelectApiProxyUsageRange}
       onSelectMetric={onSelectApiProxyUsageMetric}
       onExport={onExportApiProxyUsage}

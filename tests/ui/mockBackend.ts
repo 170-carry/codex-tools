@@ -130,6 +130,7 @@ export function installPreviewBackend() {
       if (
         [
           "list_api_proxy_keys",
+          "get_api_proxy_key_quota",
           "get_api_proxy_key_usage_logs",
           "list_installed_editor_apps",
         ].includes(command)
