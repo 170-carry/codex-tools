@@ -89,8 +89,8 @@ fn single_window_for_mode(
     usage: Option<&UsageSnapshot>,
 ) -> Option<&UsageWindow> {
     match mode {
-        TrayUsageDisplayMode::FiveHourRemaining => usage.and_then(|usage| usage.five_hour.as_ref()),
-        TrayUsageDisplayMode::OneWeekRemaining => usage.and_then(|usage| usage.one_week.as_ref()),
+        TrayUsageDisplayMode::FiveHourRemaining => tray_windows(usage?).0,
+        TrayUsageDisplayMode::OneWeekRemaining => tray_windows(usage?).1,
         _ => None,
     }
 }
@@ -202,19 +202,54 @@ fn effective_windows_usage_display_mode(mode: TrayUsageDisplayMode) -> TrayUsage
     }
 }
 
+fn tray_usage_account(accounts: &[AccountSummary]) -> Option<&AccountSummary> {
+    if let Some(current) = accounts.iter().find(|account| account.is_current) {
+        return Some(current);
+    }
+    // A proxy-only Codex login has no current ChatGPT identity. Resolve the
+    // display source without changing login state or choosing between accounts.
+    #[cfg(target_os = "windows")]
+    {
+        let mut candidates = accounts.iter().filter(|a| {
+            a.api_proxy_enabled
+                && matches!(a.source_kind, crate::models::AccountSourceKind::Chatgpt)
+        });
+        let account = candidates.next()?;
+        if candidates.next().is_none() {
+            return Some(account);
+        }
+    }
+    None
+}
+
+fn tray_windows(usage: &UsageSnapshot) -> (Option<&UsageWindow>, Option<&UsageWindow>) {
+    let five = usage.five_hour.as_ref();
+    let week = usage.one_week.as_ref();
+    // The nearest-window mapper can assign one real window to both slots.
+    #[cfg(target_os = "windows")]
+    if let (Some(a), Some(b)) = (five, week) {
+        if a.window_seconds == b.window_seconds && a.reset_at == b.reset_at {
+            match a.window_seconds {
+                604_800 => return (None, week),
+                18_000 => return (five, None),
+                _ => {}
+            }
+        }
+    }
+    (five, week)
+}
+
 fn tray_icon_percent(accounts: &[AccountSummary], mode: TrayUsageDisplayMode) -> Option<f64> {
     if mode == TrayUsageDisplayMode::Hidden {
         return None;
     }
-    let usage = accounts
-        .iter()
-        .find(|account| account.is_current)
-        .and_then(|account| account.usage.as_ref())?;
+    let usage = tray_usage_account(accounts)?.usage.as_ref()?;
     if only_show_single_window(mode) {
         return mode_percent(mode, single_window_for_mode(mode, Some(usage)));
     }
 
-    let values = [usage.five_hour.as_ref(), usage.one_week.as_ref()]
+    let (five, week) = tray_windows(usage);
+    let values = [five, week]
         .into_iter()
         .filter_map(|window| mode_percent(mode, window));
     match mode {
@@ -417,7 +452,7 @@ fn build_tray_usage_title(
         return String::new();
     }
 
-    if let Some(current) = accounts.iter().find(|account| account.is_current) {
+    if let Some(current) = tray_usage_account(accounts) {
         if only_show_single_window(mode) {
             let selected_window = format_percent(mode_percent(
                 mode,
@@ -433,20 +468,27 @@ fn build_tray_usage_title(
             };
         }
 
-        let five_hour = format_percent(mode_percent(
-            mode,
-            current
-                .usage
-                .as_ref()
-                .and_then(|usage| usage.five_hour.as_ref()),
-        ));
-        let one_week = format_percent(mode_percent(
-            mode,
-            current
-                .usage
-                .as_ref()
-                .and_then(|usage| usage.one_week.as_ref()),
-        ));
+        let (five, week) = current.usage.as_ref().map(tray_windows).unwrap_or_default();
+        let five_hour = format_percent(mode_percent(mode, five));
+        let one_week = format_percent(mode_percent(mode, week));
+        #[cfg(target_os = "windows")]
+        match (five, week) {
+            (None, Some(_)) => {
+                return if show_window_labels {
+                    format!("1w {one_week}")
+                } else {
+                    one_week
+                }
+            }
+            (Some(_), None) => {
+                return if show_window_labels {
+                    format!("5h {five_hour}")
+                } else {
+                    five_hour
+                }
+            }
+            _ => {}
+        }
         return if show_window_labels {
             format!("5h {five_hour} / 1w {one_week}")
         } else {
@@ -563,7 +605,7 @@ fn build_windows_widget_snapshot(
     locale: crate::models::AppLocale,
     surface_error: Option<&str>,
 ) -> WindowsTaskbarWidgetSnapshot {
-    let current = accounts.iter().find(|account| account.is_current);
+    let current = tray_usage_account(accounts);
     let title = build_tray_usage_title(accounts, mode, show_window_labels);
     let account_error = current.and_then(|account| {
         account
@@ -600,11 +642,18 @@ fn build_windows_widget_snapshot(
         title
     ));
     if let Some(account) = current {
-        tooltip_lines.push(format!(
-            "{}: {}",
-            i18n::tray_current_label(locale),
-            account.label
-        ));
+        let source = if account.is_current {
+            i18n::tray_current_label(locale)
+        } else {
+            match locale {
+                crate::models::AppLocale::ZhCn => "反代账号",
+                crate::models::AppLocale::JaJp => "プロキシアカウント",
+                crate::models::AppLocale::KoKr => "프록시 계정",
+                crate::models::AppLocale::RuRu => "Аккаунт прокси",
+                _ => "Proxy account",
+            }
+        };
+        tooltip_lines.push(format!("{source}: {}", account.label));
     } else {
         tooltip_lines.push(format!(
             "{}: {}",
@@ -1864,6 +1913,54 @@ mod tests {
             quota_icon_percent(&accounts, TrayUsageDisplayMode::OneWeekRemaining),
             Some(60.0)
         );
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn windows_widget_uses_only_unambiguous_proxy_quota_without_login() {
+        use crate::windows_taskbar_widget::WindowsWidgetStatus;
+        let mut proxy = current_account_with_usage();
+        proxy.is_current = false;
+        proxy.api_proxy_enabled = true;
+        let usage = proxy.usage.as_mut().unwrap();
+        usage.one_week.as_mut().unwrap().used_percent = 50.0;
+        usage.five_hour = usage.one_week.clone();
+        let accounts = std::slice::from_ref(&proxy);
+        let widget = build_windows_widget_snapshot(
+            accounts,
+            TrayUsageDisplayMode::Remaining,
+            true,
+            WindowsTaskbarWidgetPlacement::Left,
+            AppLocale::ZhCn,
+            None,
+        );
+        assert_eq!(widget.status, WindowsWidgetStatus::Fresh);
+        assert_eq!(widget.text, "1w 50%");
+        assert!(widget.tooltip.contains("反代账号"));
+        assert_eq!(
+            quota_icon_percent(accounts, TrayUsageDisplayMode::Remaining),
+            Some(50.0)
+        );
+        assert_eq!(
+            quota_icon_percent(accounts, TrayUsageDisplayMode::FiveHourRemaining),
+            None
+        );
+        assert!(!proxy.is_current);
+
+        let mut other = current_account_with_usage();
+        other.api_proxy_enabled = true;
+        assert_eq!(
+            build_tray_usage_title(
+                &[proxy.clone(), other.clone()],
+                TrayUsageDisplayMode::Remaining,
+                true
+            ),
+            "5h 40% / 1w 60%"
+        );
+        other.is_current = false;
+        assert!(super::tray_usage_account(&[proxy.clone(), other]).is_none());
+        proxy.api_proxy_enabled = false;
+        assert!(super::tray_usage_account(&[proxy]).is_none());
     }
 
     #[cfg(target_os = "windows")]
