@@ -121,6 +121,7 @@ struct WindowContext {
     tooltip_text: Vec<u16>,
     light_theme: bool,
     last_layout_log: String,
+    last_rendered_text: String,
     cached_widgets_enabled: Option<bool>,
     last_widgets_scan: Option<Instant>,
     surface_needs_refresh: bool,
@@ -314,6 +315,7 @@ fn create_widget_window(app: AppHandle) -> Result<HWND, String> {
             tooltip_text: Vec::new(),
             light_theme: system_uses_light_theme(),
             last_layout_log: String::new(),
+            last_rendered_text: String::new(),
             cached_widgets_enabled: None,
             last_widgets_scan: None,
             surface_needs_refresh: true,
@@ -723,7 +725,7 @@ unsafe fn paint_widget(hwnd: HWND) {
     let _ = EndPaint(hwnd, &paint);
 }
 
-unsafe fn render_layered_text(hwnd: HWND, context: &WindowContext, width: i32, height: i32) {
+unsafe fn render_layered_text(hwnd: HWND, context: &mut WindowContext, width: i32, height: i32) {
     let memory_dc = CreateCompatibleDC(None);
     if memory_dc.is_invalid() {
         return;
@@ -795,6 +797,15 @@ unsafe fn render_layered_text(hwnd: HWND, context: &WindowContext, width: i32, h
             width,
             height
         );
+    } else if context.last_rendered_text != context.snapshot.text {
+        log::info!(
+            "WINDOWS_QUOTA_WIDGET action=rendered status={:?} text={:?}",
+            context.snapshot.status,
+            context.snapshot.text
+        );
+        context
+            .last_rendered_text
+            .clone_from(&context.snapshot.text);
     }
 
     SelectObject(memory_dc, previous_bitmap);
