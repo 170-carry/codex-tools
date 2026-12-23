@@ -373,6 +373,8 @@
     "keyModelsLabel": "Model access",
     "keyModelsHelpLabel": "Explain model access",
     "keyModelsHelp": "Select the models this key may call. Requests for unchecked models are rejected for this key.",
+    "keyDefaultEffort": "Default reasoning effort",
+    "keyDefaultAuto": "Inherit (usually xhigh)",
     "keyReasoningLabel": "Reasoning effort",
     "keyReasoningHelpLabel": "Explain reasoning effort",
     "keyReasoningHelp": "Restrict the reasoning_effort values this key may use. Selecting every value means there is no extra restriction.",

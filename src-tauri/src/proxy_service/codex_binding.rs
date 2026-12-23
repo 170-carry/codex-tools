@@ -56,7 +56,12 @@ pub(crate) async fn bind_codex_to_api_proxy_internal(
             .ok_or_else(|| "当前反代 API Key 已失效，请重新生成后绑定。".to_string())?;
         let catalog =
             codex_catalog::catalog_for_key(&settings, &key, status.agy_base_url.is_some());
-        profile_files::bind_codex_to_api_proxy(base_url, api_key, &catalog)?;
+        profile_files::bind_codex_to_api_proxy(
+            base_url,
+            api_key,
+            &catalog,
+            key.default_reasoning_effort.as_deref(),
+        )?;
     }
     get_api_proxy_status_internal(app, state).await
 }

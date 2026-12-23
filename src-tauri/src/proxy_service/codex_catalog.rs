@@ -45,6 +45,16 @@ pub(super) fn catalog_for_key(
                 }),
         );
     }
+    if let Some(effort) = &key.default_reasoning_effort {
+        for model in &mut models {
+            if model["supported_reasoning_levels"]
+                .as_array()
+                .is_some_and(|levels| levels.iter().any(|level| level["effort"] == *effort))
+            {
+                model["default_reasoning_level"] = json!(effort);
+            }
+        }
+    }
     if models.is_empty() {
         // Codex 0.159 treats an empty explicit catalog as absent and exposes
         // bundled models again. Keep a non-selectable entry to prevent that

@@ -373,6 +373,8 @@
     "keyModelsLabel": "モデル範囲",
     "keyModelsHelpLabel": "モデル範囲の説明",
     "keyModelsHelp": "この Key で呼び出せるモデルだけを選択します。未選択のモデルへのリクエストはこの Key では拒否されます。",
+    "keyDefaultEffort": "既定の推論強度",
+    "keyDefaultAuto": "既定値（通常 xhigh）",
     "keyReasoningLabel": "推論強度",
     "keyReasoningHelpLabel": "推論強度の説明",
     "keyReasoningHelp": "この Key で使用できる reasoning_effort を制限します。すべて選択すると追加制限はありません。",

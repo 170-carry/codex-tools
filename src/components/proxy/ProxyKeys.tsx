@@ -27,6 +27,8 @@ export function ProxyKeys({ workspace }: { workspace: ApiProxyWorkspace }) {
     setNewApiProxyKeyLabel,
     newApiProxyKeyValue,
     setNewApiProxyKeyValue,
+    newKeyEffort,
+    setNewKeyEffort,
     apiProxyKeyLabelDrafts,
     setApiProxyKeyLabelDrafts,
     handleCreateApiProxyKey,
@@ -67,6 +69,19 @@ export function ProxyKeys({ workspace }: { workspace: ApiProxyWorkspace }) {
             placeholder={proxyCopy.keyCreateSecretPlaceholder}
             disabled={savingApiProxyKey}
           />
+          <select
+            className="proxyKeyInput"
+            aria-label={proxyCopy.keyDefaultEffort}
+            title={proxyCopy.keyDefaultEffort}
+            value={newKeyEffort}
+            disabled={savingApiProxyKey}
+            onChange={(event) => setNewKeyEffort(event.currentTarget.value)}
+          >
+            <option value="">{proxyCopy.keyDefaultEffort}</option>
+            {apiProxyReasoningOptions.map(({ id, label }) => (
+              <option key={id} value={id}>{label}</option>
+            ))}
+          </select>
           <button
             type="button"
             className="primary"
@@ -211,6 +226,24 @@ export function ProxyKeys({ workspace }: { workspace: ApiProxyWorkspace }) {
                       </div>
                     </div>
 
+                    <label className="proxyKeyBindingBlock">
+                      <span className="proxyInlineLabel">{proxyCopy.keyDefaultEffort}</span>
+                      <select
+                        className="proxyKeyInput"
+                        disabled={savingApiProxyKey}
+                        value={key.defaultReasoningEffort ?? ""}
+                        onChange={(event) => void onUpdateApiProxyKey({
+                          id: key.id,
+                          defaultReasoningEffort: event.currentTarget.value,
+                        })}
+                      >
+                        <option value="">{proxyCopy.keyDefaultAuto}</option>
+                        {apiProxyReasoningOptions
+                          .filter(({ id }) => !key.allowedReasoningEfforts.length ||
+                            key.allowedReasoningEfforts.includes(id))
+                          .map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+                      </select>
+                    </label>
                     <div className="proxyKeyBindingColumns">
                       <div className="proxyKeyBindingBlock">
                         <div className="proxySectionTitleWithHelp">

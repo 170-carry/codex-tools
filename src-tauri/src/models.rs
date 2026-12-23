@@ -416,6 +416,7 @@ pub(crate) struct ApiProxyKey {
     pub(crate) key: String,
     pub(crate) enabled: bool,
     pub(crate) allowed_models: Vec<String>,
+    pub(crate) default_reasoning_effort: Option<String>,
     pub(crate) allowed_reasoning_efforts: Vec<String>,
     pub(crate) allowed_service_tiers: Vec<String>,
     pub(crate) created_at: i64,
@@ -430,6 +431,7 @@ impl Default for ApiProxyKey {
             key: String::new(),
             enabled: true,
             allowed_models: Vec::new(),
+            default_reasoning_effort: None,
             allowed_reasoning_efforts: Vec::new(),
             allowed_service_tiers: Vec::new(),
             created_at: 0,
@@ -441,6 +443,7 @@ impl Default for ApiProxyKey {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct CreateApiProxyKeyInput {
+    pub(crate) default_reasoning_effort: Option<String>,
     pub(crate) label: String,
     #[serde(default)]
     pub(crate) key: Option<String>,
@@ -455,6 +458,7 @@ pub(crate) struct CreateApiProxyKeyInput {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct UpdateApiProxyKeyInput {
+    pub(crate) default_reasoning_effort: Option<String>,
     pub(crate) id: String,
     #[serde(default)]
     pub(crate) label: Option<String>,

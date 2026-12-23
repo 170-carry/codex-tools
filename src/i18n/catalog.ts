@@ -402,6 +402,8 @@ export type MessageCatalog = {
     keyModelsLabel: string;
     keyModelsHelpLabel: string;
     keyModelsHelp: string;
+    keyDefaultEffort: string;
+    keyDefaultAuto: string;
     keyReasoningLabel: string;
     keyReasoningHelpLabel: string;
     keyReasoningHelp: string;

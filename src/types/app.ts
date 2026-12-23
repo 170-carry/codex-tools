@@ -301,6 +301,7 @@ export type ApiProxyKey = {
   key: string;
   enabled: boolean;
   allowedModels: string[];
+  defaultReasoningEffort?: string | null;
   allowedReasoningEfforts: string[];
   allowedServiceTiers: string[];
   createdAt: number;
@@ -311,6 +312,7 @@ export type CreateApiProxyKeyInput = {
   label: string;
   key: string | null;
   allowedModels: string[];
+  defaultReasoningEffort?: string | null;
   allowedReasoningEfforts: string[];
   allowedServiceTiers: string[];
 };
@@ -320,6 +322,7 @@ export type UpdateApiProxyKeyInput = {
   label?: string;
   enabled?: boolean;
   allowedModels?: string[];
+  defaultReasoningEffort?: string;
   allowedReasoningEfforts?: string[];
   allowedServiceTiers?: string[];
 };

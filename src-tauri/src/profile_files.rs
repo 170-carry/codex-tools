@@ -263,6 +263,7 @@ pub(crate) fn bind_codex_to_api_proxy(
     base_url: &str,
     api_key: &str,
     catalog: &Value,
+    default_effort: Option<&str>,
 ) -> Result<CodexProxyBindingState, String> {
     let base_url = normalize_codex_proxy_base_url(base_url)
         .ok_or_else(|| "本机反代 Base URL 为空。请先启动 API 反代。".to_string())?;
@@ -280,6 +281,7 @@ pub(crate) fn bind_codex_to_api_proxy(
         config_template.as_deref(),
         &base_url,
         &codex_catalog::catalog_path(&config_path),
+        default_effort,
     );
     let auth_json = build_api_auth_json(api_key);
     let serialized_auth = serde_json::to_string_pretty(&auth_json)
@@ -764,6 +766,7 @@ openai_base_url = "https://api.openai.com/v1"
             ),
             "http://127.0.0.1:8787/v1",
             std::path::Path::new("/tmp/codex-tools-models.json"),
+            None,
         );
         let document = config
             .parse::<DocumentMut>()
@@ -898,11 +901,31 @@ shared_setting = "keep-me"
     }
 
     #[test]
+    fn build_codex_proxy_config_uses_key_effort_only_when_missing() {
+        for (current, expected) in [
+            (None, "low"),
+            (Some("model_reasoning_effort = 'high'"), "high"),
+        ] {
+            let config = build_codex_proxy_config(
+                current,
+                "http://127.0.0.1:8787/v1",
+                std::path::Path::new("/tmp/codex-tools-models.json"),
+                Some("low"),
+            );
+            assert_eq!(
+                config.parse::<DocumentMut>().unwrap()["model_reasoning_effort"].as_str(),
+                Some(expected)
+            );
+        }
+    }
+
+    #[test]
     fn build_codex_proxy_config_uses_gpt_5_6_defaults_for_new_profiles() {
         let config = build_codex_proxy_config(
             None,
             "http://127.0.0.1:8787/v1",
             std::path::Path::new("/tmp/codex-tools-models.json"),
+            None,
         );
         let document = config
             .parse::<DocumentMut>()

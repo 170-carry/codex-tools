@@ -90,7 +90,7 @@
 }
 .higApp .proxyKeyCreateRow {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) auto;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1fr) auto;
   gap: 8px;
   width: 100%;
 }
@@ -242,7 +242,7 @@
   .higApp .proxyKeyCreateRow {
     grid-template-columns: minmax(0, 1fr) auto;
   }
-  .higApp .proxyKeyCreateRow > input:first-child {
+  .higApp .proxyKeyCreateRow > input {
     grid-column: 1 / -1;
   }
   .higApp .proxyKeyItemHeader {
