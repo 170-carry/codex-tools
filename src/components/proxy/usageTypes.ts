@@ -1,6 +1,7 @@
 import type { MessageCatalog } from "../../i18n/catalog";
 import type {
   ApiProxyKey,
+  ApiProxyKeyQuota,
   ApiProxyUsageMetric,
   ApiProxyUsageRange,
   ApiProxyUsageStats,
@@ -80,6 +81,7 @@ export type ApiProxyUsageChartProps = {
   exporting: boolean;
   proxyRunning: boolean;
   apiProxyKeys: ApiProxyKey[];
+  apiProxyKeyQuota: ApiProxyKeyQuota[];
   onSelectRange: (range: ApiProxyUsageRange) => void;
   onSelectMetric: (metric: ApiProxyUsageMetric) => void;
   onExport: (keyId: string | null) => Promise<void> | void;

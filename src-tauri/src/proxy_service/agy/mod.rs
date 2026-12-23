@@ -144,6 +144,7 @@ pub(super) async fn compact(
             response["object"] = json!("response.compaction");
             super::build_compact_client_response(
                 context,
+                None,
                 key,
                 route,
                 payload,

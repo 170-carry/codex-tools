@@ -6,6 +6,7 @@ export function ProxyView({ c }: { c: CodexController }) {
     <ApiProxyPanel
       status={c.apiProxyStatus}
       apiProxyKeys={c.apiProxyKeys}
+      apiProxyKeyQuota={c.apiProxyKeyQuota}
       apiProxyKeyLogs={c.apiProxyKeyLogs}
       apiProxyKeysLoading={c.apiProxyKeysLoading}
       apiProxyUsageStats={c.apiProxyUsageStats}

@@ -308,6 +308,7 @@ struct ProxyCandidateSelection {
 
 #[derive(Clone, Debug)]
 struct ApiProxyUsageMetadata {
+    account_id: Option<String>,
     key_id: Option<String>,
     key_label: Option<String>,
     model: String,
@@ -327,6 +328,7 @@ struct ApiProxyTokenUsageBreakdown {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 struct ApiProxyUsageEvent {
+    account_id: Option<String>,
     timestamp: i64,
     key_id: Option<String>,
     key_label: Option<String>,
@@ -364,7 +366,15 @@ pub(crate) struct ApiProxyUsageWriter {
     thread: Option<ThreadJoinHandle<()>>,
 }
 
+mod key_quota;
+pub(crate) use key_quota::KeyQuota;
+
 enum ApiProxyUsageCommand {
+    QueryKeyQuota {
+        accounts: Vec<(String, String, UsageSnapshot)>,
+        single_account: bool,
+        reply: oneshot::Sender<Result<Vec<KeyQuota>, String>>,
+    },
     Append(ApiProxyUsageEvent),
     QueryKeyLogs {
         limit: usize,
@@ -931,6 +941,49 @@ pub(crate) async fn regenerate_api_proxy_key_with_runtime(
 }
 
 #[cfg(feature = "desktop")]
+pub(crate) async fn get_api_proxy_key_quota_internal(
+    app: &AppHandle,
+    state: &AppState,
+) -> Result<Vec<KeyQuota>, String> {
+    let storage = app_proxy_storage_context(app, state)?;
+    let (accounts, single_account) = {
+        let _guard = storage.store_lock.lock().await;
+        let store = load_store_from_path(&account_store_path_from_data_dir(&storage.data_dir))?;
+        let single_account = store.accounts.len() == 1;
+        // Plan variants of the same account share a quota window.
+        let mut latest = HashMap::<String, (String, UsageSnapshot)>::new();
+        for account in store.accounts {
+            let id = account.account_key();
+            let Some(usage) = account.usage else { continue };
+            if latest
+                .get(&id)
+                .is_some_and(|(_, old)| old.fetched_at >= usage.fetched_at)
+            {
+                continue;
+            }
+            latest.insert(id, (account.label, usage));
+        }
+        let accounts = latest
+            .into_iter()
+            .map(|(id, (label, usage))| (id, label, usage))
+            .collect();
+        (accounts, single_account)
+    };
+    let sender = api_proxy_usage_sender(&storage).await?;
+    let (reply, response) = oneshot::channel();
+    sender
+        .send(ApiProxyUsageCommand::QueryKeyQuota {
+            accounts,
+            single_account,
+            reply,
+        })
+        .map_err(|_| "API proxy usage writer is unavailable".to_string())?;
+    response
+        .await
+        .map_err(|_| "API proxy quota query was interrupted".to_string())?
+}
+
+#[cfg(feature = "desktop")]
 pub(crate) async fn get_api_proxy_key_usage_logs_internal(
     app: &AppHandle,
     state: &AppState,
@@ -1395,7 +1448,9 @@ async fn chat_completions_handler(
     let (candidate, upstream_response) = upstream;
     update_proxy_target(&context, &candidate).await;
     update_proxy_error(&context, None).await;
-    let usage_metadata = api_proxy_usage_metadata(&proxy_key, "/v1/chat/completions", &upstream_payload);
+    let usage_metadata =
+        api_proxy_usage_metadata(&proxy_key, "/v1/chat/completions", &upstream_payload)
+            .for_account(Some(candidate.account_key.clone()));
 
     if downstream_stream {
         build_chat_streaming_response(upstream_response, context.storage.clone(), usage_metadata)
@@ -1468,7 +1523,7 @@ async fn responses_handler(
             Err(message) => return invalid_request_response(&message),
         };
 
-    let upstream_response = match send_responses_request(
+    let (upstream_response, account_id) = match send_responses_request(
         &context,
         &proxy_key,
         "/v1/responses",
@@ -1483,7 +1538,8 @@ async fn responses_handler(
         Err(response) => return response,
     };
 
-    let usage_metadata = api_proxy_usage_metadata(&proxy_key, "/v1/responses", &upstream_payload);
+    let usage_metadata = api_proxy_usage_metadata(&proxy_key, "/v1/responses", &upstream_payload)
+        .for_account(account_id);
 
     if downstream_stream {
         build_passthrough_sse_response(upstream_response, context.storage.clone(), usage_metadata)
@@ -1528,9 +1584,12 @@ async fn send_responses_request(
     headers: &HeaderMap,
     payload: &mut Value,
     session_affinity_key: Option<&str>,
-) -> Result<CodexUpstreamResponse, Response<Body>> {
+) -> Result<(CodexUpstreamResponse, Option<String>), Response<Body>> {
     let response = if payload["model"].as_str().is_some_and(agy::routes) {
-        agy::send(context, key, route, local, headers, payload, false).await?
+        (
+            agy::send(context, key, route, local, headers, payload, false).await?,
+            None,
+        )
     } else {
         agy::convert_history_for_openai(payload);
         let (candidate, response) = send_codex_request_over_candidates(
@@ -1544,7 +1603,7 @@ async fn send_responses_request(
         )
         .await?;
         update_proxy_target(context, &candidate).await;
-        response
+        (response, Some(candidate.account_key))
     };
     update_proxy_error(context, None).await;
     Ok(response)
@@ -1781,7 +1840,8 @@ fn build_compact_keepalive_stream_response(
                 update_proxy_target(&context, &candidate).await;
                 update_proxy_error(&context, None).await;
                 let usage_metadata =
-                    api_proxy_usage_metadata(&proxy_key, route, &upstream_payload);
+                    api_proxy_usage_metadata(&proxy_key, route, &upstream_payload)
+                        .for_account(Some(candidate.account_key.clone()));
                 record_api_proxy_tokens_from_response(
                     &context.storage,
                     &usage_metadata,
@@ -1831,6 +1891,7 @@ async fn finish_compact_success(
     update_proxy_target(context, &candidate).await;
     build_compact_client_response(
         context,
+        Some(candidate.account_key),
         proxy_key,
         route,
         upstream_payload,
@@ -1843,6 +1904,7 @@ async fn finish_compact_success(
 
 async fn build_compact_client_response(
     context: &ProxyContext,
+    account_id: Option<String>,
     proxy_key: &ApiProxyKey,
     route: &str,
     upstream_payload: &Value,
@@ -1851,7 +1913,8 @@ async fn build_compact_client_response(
     as_stream: bool,
 ) -> Response<Body> {
     update_proxy_error(context, None).await;
-    let usage_metadata = api_proxy_usage_metadata(proxy_key, route, upstream_payload);
+    let usage_metadata =
+        api_proxy_usage_metadata(proxy_key, route, upstream_payload).for_account(account_id);
     record_api_proxy_tokens_from_response(&context.storage, &usage_metadata, &compact_response)
         .await;
 
@@ -2053,8 +2116,8 @@ async fn anthropic_messages_handler(
     let (candidate, upstream_response) = upstream;
     update_proxy_target(&context, &candidate).await;
     update_proxy_error(&context, None).await;
-    let usage_metadata =
-        api_proxy_usage_metadata(&proxy_key, "/v1/messages", &upstream_payload);
+    let usage_metadata = api_proxy_usage_metadata(&proxy_key, "/v1/messages", &upstream_payload)
+        .for_account(Some(candidate.account_key.clone()));
 
     if downstream_stream {
         build_anthropic_streaming_response(
@@ -2248,7 +2311,8 @@ async fn forward_image_request(
     let (candidate, upstream_response) = upstream;
     update_proxy_target(&context, &candidate).await;
     update_proxy_error(&context, None).await;
-    let usage_metadata = api_proxy_usage_metadata(&proxy_key, route, &upstream_payload);
+    let usage_metadata = api_proxy_usage_metadata(&proxy_key, route, &upstream_payload)
+        .for_account(Some(candidate.account_key.clone()));
 
     if downstream_stream && matches!(&candidate.source_kind, AccountSourceKind::Chatgpt) {
         build_native_image_streaming_response(
@@ -2312,8 +2376,8 @@ async fn forward_image_request(
                     return json_error_response(StatusCode::BAD_GATEWAY, &message);
                 }
             };
-            let usage_metadata =
-                api_proxy_usage_metadata(&proxy_key, route, &upstream_payload);
+            let usage_metadata = api_proxy_usage_metadata(&proxy_key, route, &upstream_payload)
+                .for_account(Some(candidate.account_key.clone()));
             record_api_proxy_tokens_from_response(&context.storage, &usage_metadata, &completed)
                 .await;
             let converted = match if native_images {
@@ -2419,7 +2483,7 @@ async fn handle_responses_websocket(
     let session_affinity_key = session_affinity_key
         .or_else(|| request_session_affinity_key_from_payload(&upstream_payload));
 
-    let upstream_response = match send_responses_request(
+    let (upstream_response, account_id) = match send_responses_request(
         &context,
         &proxy_key,
         "/v1/responses websocket",
@@ -2442,11 +2506,9 @@ async fn handle_responses_websocket(
         }
     };
 
-    let usage_metadata = api_proxy_usage_metadata(
-        &proxy_key,
-        "/v1/responses websocket",
-        &upstream_payload,
-    );
+    let usage_metadata =
+        api_proxy_usage_metadata(&proxy_key, "/v1/responses websocket", &upstream_payload)
+            .for_account(account_id);
 
     if let Err(message) = relay_responses_sse_to_websocket(
         &mut socket,
@@ -4763,7 +4825,14 @@ async fn send_codex_request_over_candidates(
             let status = upstream.status();
             log_proxy_response_route(route, status);
             if status.is_success() {
-                record_api_proxy_call_success(context, proxy_key, route, payload).await;
+                record_api_proxy_call_success(
+                    context,
+                    proxy_key,
+                    route,
+                    payload,
+                    &candidate.account_key,
+                )
+                .await;
                 if matches!(load_balance.mode, ApiProxyLoadBalanceMode::Sequential) {
                     bind_sequential_session_proxy_account(
                         context,
@@ -6427,8 +6496,10 @@ async fn record_api_proxy_call_success(
     proxy_key: &ApiProxyKey,
     route: &str,
     payload: &Value,
+    account_id: &str,
 ) {
-    let metadata = api_proxy_usage_metadata(proxy_key, route, payload);
+    let metadata = api_proxy_usage_metadata(proxy_key, route, payload)
+        .for_account(Some(account_id.to_owned()));
     record_api_proxy_call(&context.storage, &metadata).await;
 }
 
@@ -6497,12 +6568,20 @@ async fn maybe_record_stream_usage_tokens(
     }
 }
 
+impl ApiProxyUsageMetadata {
+    fn for_account(mut self, id: Option<String>) -> Self {
+        self.account_id = id;
+        self
+    }
+}
+
 fn api_proxy_usage_metadata(
     proxy_key: &ApiProxyKey,
     route: &str,
     payload: &Value,
 ) -> ApiProxyUsageMetadata {
     ApiProxyUsageMetadata {
+        account_id: None,
         key_id: Some(proxy_key.id.clone()),
         key_label: Some(proxy_key.label.clone()),
         model: api_proxy_usage_model_from_payload(payload),
@@ -6538,6 +6617,7 @@ fn api_proxy_usage_event(
     timestamp: i64,
 ) -> ApiProxyUsageEvent {
     ApiProxyUsageEvent {
+        account_id: metadata.account_id.clone(),
         timestamp,
         key_id: metadata.key_id.clone(),
         key_label: metadata.key_label.clone(),
@@ -6559,6 +6639,7 @@ fn api_proxy_usage_token_event(
     timestamp: i64,
 ) -> ApiProxyUsageEvent {
     ApiProxyUsageEvent {
+        account_id: metadata.account_id.clone(),
         timestamp,
         key_id: metadata.key_id.clone(),
         key_label: metadata.key_label.clone(),
@@ -6676,6 +6757,15 @@ fn run_api_proxy_usage_writer(
                     log::warn!("Failed to persist API proxy usage: {error}");
                 }
             }
+            ApiProxyUsageCommand::QueryKeyQuota {
+                accounts,
+                single_account,
+                reply,
+            } => {
+                let result =
+                    key_quota::query(&connection, accounts, single_account, now_unix_seconds());
+                let _ = reply.send(result.map_err(|error| error.to_string()));
+            }
             ApiProxyUsageCommand::QueryKeyLogs { limit, reply } => {
                 let _ = reply.send(query_api_proxy_key_usage_logs(&connection, limit));
             }
@@ -6779,6 +6869,12 @@ fn open_api_proxy_usage_database(data_dir: &Path) -> Result<Connection, String> 
         )
         .map_err(|error| format!("Failed to initialize API proxy usage database: {error}"))?;
     ensure_api_proxy_usage_breakdown_columns(&mut connection)?;
+    connection
+        .execute_batch(
+            "CREATE INDEX IF NOT EXISTS api_proxy_account_tokens_idx
+         ON api_proxy_usage_events(account_id, timestamp) WHERE tokens > 0",
+        )
+        .map_err(|error| error.to_string())?;
     set_private_permissions(&database_path);
     migrate_legacy_api_proxy_usage(&mut connection, data_dir)?;
     Ok(connection)
@@ -6801,6 +6897,10 @@ fn ensure_api_proxy_usage_breakdown_columns(connection: &mut Connection) -> Resu
 
     // SQLite 为可空、无默认值列执行 ADD COLUMN 只改 schema，旧库升级为 O(1)，不会重写历史事件表。
     for (column, sql) in [
+        (
+            "account_id",
+            "ALTER TABLE api_proxy_usage_events ADD COLUMN account_id TEXT",
+        ),
         (
             "input_tokens",
             "ALTER TABLE api_proxy_usage_events ADD COLUMN input_tokens INTEGER",
@@ -6871,8 +6971,8 @@ fn migrate_legacy_api_proxy_usage(
                 "INSERT INTO api_proxy_usage_events (
                     timestamp, key_id, key_label, model, route,
                     reasoning_effort, service_tier, calls, tokens,
-                    input_tokens, output_tokens, cached_input_tokens
-                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+                    input_tokens, output_tokens, cached_input_tokens, account_id
+                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
             )
             .map_err(|error| format!("Failed to prepare API proxy usage migration: {error}"))?;
         for event in &events {
@@ -6907,8 +7007,8 @@ fn insert_api_proxy_usage_events(
                 "INSERT INTO api_proxy_usage_events (
                     timestamp, key_id, key_label, model, route,
                     reasoning_effort, service_tier, calls, tokens,
-                    input_tokens, output_tokens, cached_input_tokens
-                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+                    input_tokens, output_tokens, cached_input_tokens, account_id
+                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
             )
             .map_err(|error| format!("Failed to prepare API proxy usage insert: {error}"))?;
         for event in events {
@@ -6938,6 +7038,7 @@ fn insert_api_proxy_usage_event(
             event.input_tokens,
             event.output_tokens,
             event.cached_input_tokens,
+            event.account_id.as_deref(),
         ])
         .map(|_| ())
         .map_err(|error| format!("Failed to insert API proxy usage: {error}"))
@@ -7001,6 +7102,7 @@ fn query_api_proxy_usage_stats(
         .query_map(params![start, now, bucket_seconds], |row| {
             let latest_id = row.get::<_, i64>(6)?;
             let event = ApiProxyUsageEvent {
+                account_id: None,
                 timestamp: row.get(0)?,
                 key_id: row.get(1)?,
                 // SQLite 的单一 MAX(id) 规则会从最近一行取出同组 label，保持重命名语义。
@@ -9509,6 +9611,7 @@ mod tests {
 
     fn usage_event(timestamp: i64, model: &str, calls: i64, tokens: i64) -> ApiProxyUsageEvent {
         ApiProxyUsageEvent {
+            account_id: None,
             timestamp,
             key_id: None,
             key_label: None,
@@ -10207,6 +10310,7 @@ mod tests {
         append_api_proxy_usage_event(
             &storage,
             ApiProxyUsageEvent {
+                account_id: None,
                 timestamp: now,
                 key_id: Some("key-a".to_string()),
                 key_label: Some("Tenant A".to_string()),
@@ -10429,6 +10533,7 @@ mod tests {
         append_api_proxy_usage_event(
             &storage,
             ApiProxyUsageEvent {
+                account_id: None,
                 timestamp: now,
                 key_id: Some("key-new".to_string()),
                 key_label: Some("=Renamed, \"tenant\"\nrow".to_string()),
@@ -10448,6 +10553,7 @@ mod tests {
         append_api_proxy_usage_event(
             &storage,
             ApiProxyUsageEvent {
+                account_id: None,
                 timestamp: now,
                 key_id: Some("key-other".to_string()),
                 key_label: Some("Other tenant".to_string()),

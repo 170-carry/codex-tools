@@ -324,6 +324,15 @@ export type UpdateApiProxyKeyInput = {
   allowedServiceTiers?: string[];
 };
 
+export type ApiProxyKeyQuota = {
+  historical: boolean;
+  keyId: string;
+  accountLabel: string;
+  fetchedAt: number;
+  fiveHour: number | null;
+  oneWeek: number | null;
+};
+
 export type ApiProxyKeyUsageLogEntry = {
   timestamp: number;
   keyId: string | null;

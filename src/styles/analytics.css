@@ -559,3 +559,35 @@
     grid-column: 1;
   }
 }
+
+.keyQuotaBlock { min-width: 0; }
+.keyQuotaScroll { overflow-x: auto; }
+.keyQuotaScroll table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.keyQuotaScroll :is(th, td) {
+  padding: 12px 10px;
+  border-bottom: 1px solid var(--line);
+  text-align: start;
+  overflow-wrap: anywhere;
+  min-width: 88px;
+}
+.keyQuotaScroll :is(thead, small, td span) { color: var(--subtle); }
+.keyQuotaScroll small { display: block; margin-top: 4px; }
+.keyQuotaAmount > div {
+  margin-top: 5px;
+  height: 5px;
+  border-radius: 4px;
+  background: var(--line);
+}
+.keyQuotaAmount i {
+  display: block;
+  min-width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--brand-cool);
+}

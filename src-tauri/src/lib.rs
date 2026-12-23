@@ -2767,6 +2767,14 @@ async fn regenerate_api_proxy_key(
 }
 
 #[tauri::command]
+async fn get_api_proxy_key_quota(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<Vec<proxy_service::KeyQuota>, String> {
+    proxy_service::get_api_proxy_key_quota_internal(&app, state.inner()).await
+}
+
+#[tauri::command]
 async fn get_api_proxy_key_usage_logs(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -3352,6 +3360,7 @@ pub fn run() {
             update_api_proxy_key,
             delete_api_proxy_key,
             regenerate_api_proxy_key,
+            get_api_proxy_key_quota,
             get_api_proxy_key_usage_logs,
             get_api_proxy_usage_stats,
             export_api_proxy_usage,

@@ -8,6 +8,7 @@ import { ClassicProjectRows } from "./classic/ClassicProjectRows";
 import { useMemo, useState } from "react";
 import { useI18n } from "../i18n/I18nProvider";
 import { getPageLayoutCopy } from "../i18n/pageLayoutCopy";
+import { KeyQuotaTable } from "./analytics/KeyQuotaTable";
 import { AnalyticsOverview } from "./analytics/AnalyticsOverview";
 import { SectionTabs } from "./ui/SectionTabs";
 import { AnalyticsBudget } from "./analytics/AnalyticsBudget";
@@ -23,6 +24,8 @@ import {
 import type { AnalyticsPanelProps } from "./analytics/types";
 
 export function AnalyticsPanel({
+  apiProxyKeys,
+  apiProxyKeyQuota,
   analytics,
   error,
   loading,
@@ -179,6 +182,11 @@ export function AnalyticsPanel({
           initial="sessions"
           sections={[
             sections[1],
+            {
+              id: "keyQuota",
+              label: copy.apiProxy.keyQuotaTab,
+              content: <KeyQuotaTable keys={apiProxyKeys} rows={apiProxyKeyQuota} />,
+            },
             sections[0],
             sections[2],
             sections[3],

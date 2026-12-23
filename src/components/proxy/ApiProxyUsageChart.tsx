@@ -2,6 +2,7 @@ import type { ApiProxyUsageChartProps } from "./usageTypes";
 import { formatUsageMetricValue } from "./usageFormat";
 import { useUsageChart } from "./useUsageChart";
 import { UsageChartControls } from "./UsageChartControls";
+import { KeyQuotaTable } from "../analytics/KeyQuotaTable";
 import { UsageChartPlot } from "./UsageChartPlot";
 export function ApiProxyUsageChart(props: ApiProxyUsageChartProps) {
   const chart = useUsageChart(props);
@@ -82,6 +83,9 @@ export function ApiProxyUsageChart(props: ApiProxyUsageChartProps) {
           })}
         </div>
       ) : null}
+      {chart.dimension === "key" && (
+        <KeyQuotaTable keys={props.apiProxyKeys} rows={props.apiProxyKeyQuota} />
+      )}
     </section>
   );
 }

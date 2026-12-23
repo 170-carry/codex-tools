@@ -19,6 +19,7 @@ import type {
   AccountSummary,
   AccountWarmupResult,
   ApiProxyKey,
+  ApiProxyKeyQuota,
   ApiProxyKeyUsageLogEntry,
   ApiProxyStatus,
   ApiProxyUsageMetric,
@@ -269,6 +270,7 @@ export function useCodexController(
     DEFAULT_API_PROXY_STATUS,
   );
   const [apiProxyKeys, setApiProxyKeys] = useState<ApiProxyKey[]>([]);
+  const [apiProxyKeyQuota, setApiProxyKeyQuota] = useState<ApiProxyKeyQuota[]>([]);
   const [apiProxyKeyLogs, setApiProxyKeyLogs] = useState<
     ApiProxyKeyUsageLogEntry[]
   >([]);
@@ -645,14 +647,18 @@ export function useCodexController(
     }
   }, []);
 
+  const loadApiProxyKeyQuota = useCallback(async () => {
+    const quota = await projectCommands.current.invoke<ApiProxyKeyQuota[]>(
+      "get_api_proxy_key_quota",
+    ).catch(() => []);
+    setApiProxyKeyQuota(Array.isArray(quota) ? quota : []);
+  }, []);
+
   const loadApiProxyKeyLogs = useCallback(
     async (options?: { silent?: boolean }) => {
       try {
         const data = await projectCommands.current.invoke<ApiProxyKeyUsageLogEntry[]>(
-          "get_api_proxy_key_usage_logs",
-          {
-            limit: 200,
-          },
+          "get_api_proxy_key_usage_logs", { limit: 200 },
         );
         setApiProxyKeyLogs(Array.isArray(data) ? data : []);
       } catch {
@@ -1454,6 +1460,7 @@ export function useCodexController(
       return;
     }
 
+    void loadApiProxyKeyQuota();
     let cancelled = false;
     void (async () => {
       const cached = await loadCostAnalytics(true);
@@ -1473,6 +1480,7 @@ export function useCodexController(
     };
   }, [
     activeTab,
+    loadApiProxyKeyQuota,
     loadCostAnalytics,
     mainWindowVisible,
     refreshCostAnalytics,
@@ -1609,6 +1617,7 @@ export function useCodexController(
       await Promise.all([
         loadApiProxyUsageStats(apiProxyUsageRange, { silent }),
         loadApiProxyKeyLogs({ silent }),
+        loadApiProxyKeyQuota(),
       ]);
       if (cancelled || !apiProxyStatus.running) {
         return;
@@ -1634,6 +1643,7 @@ export function useCodexController(
     apiProxyUsageClearing,
     apiProxyUsageRange,
     loadApiProxyKeyLogs,
+    loadApiProxyKeyQuota,
     loadApiProxyUsageStats,
     mainWindowVisible,
   ]);
@@ -2165,9 +2175,9 @@ export function useCodexController(
     async (keys: ApiProxyKey[]) => {
       setApiProxyKeys(Array.isArray(keys) ? keys : []);
       await loadApiProxyStatus();
-      await loadApiProxyKeyLogs({ silent: true });
+      await Promise.all([loadApiProxyKeyLogs({ silent: true }), loadApiProxyKeyQuota()]);
     },
-    [loadApiProxyKeyLogs, loadApiProxyStatus],
+    [loadApiProxyKeyLogs, loadApiProxyKeyQuota, loadApiProxyStatus],
   );
 
   const onCreateApiProxyKey = useCallback(
@@ -3279,6 +3289,7 @@ export function useCodexController(
     authBusy,
     apiProxyStatus,
     apiProxyKeys,
+    apiProxyKeyQuota,
     apiProxyKeyLogs,
     apiProxyKeysLoading,
     apiProxyUsageStats,
@@ -3335,6 +3346,7 @@ export function useCodexController(
     apiProxySupportedModels,
     loadApiProxyKeys,
     loadApiProxyKeyLogs,
+    loadApiProxyKeyQuota,
     refreshUsage,
     refreshTokenUsage,
     loadCostAnalytics,

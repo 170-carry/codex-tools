@@ -132,6 +132,7 @@ fn image_test_headers() -> HeaderMap {
 
 fn image_usage_metadata() -> ApiProxyUsageMetadata {
     ApiProxyUsageMetadata {
+        account_id: None,
         key_id: None,
         key_label: None,
         model: "gpt-image-2".to_string(),
