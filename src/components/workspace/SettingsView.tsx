@@ -30,7 +30,7 @@ export function SettingsView({
       onCheckUpdate={() => void c.checkForAppUpdate(false)}
       onOpenExternalUrl={(url) => void c.openExternalUrl(url)}
       settings={c.settings}
-      detectingAccountId={c.detectingAccountId}
+      detectionProgress={c.detectionProgress}
       detectAccountModel={c.detectAccountModel}
       accounts={c.accounts}
       installedEditorApps={c.installedEditorApps}

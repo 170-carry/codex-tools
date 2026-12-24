@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 import type {
   AppSettings,
   AccountSummary,
+  DetectionProgress,
+  DetectionRequest,
   InstalledEditorApp,
   ThemeMode,
   UpdateSettingsOptions,
@@ -15,8 +17,8 @@ export type SettingsPanelProps = {
   onCheckUpdate: () => void;
   onOpenExternalUrl: (url: string) => void;
   settings: AppSettings;
-  detectingAccountId: string;
-  detectAccountModel: (id: string) => Promise<void>;
+  detectionProgress: DetectionProgress | null;
+  detectAccountModel: (request: DetectionRequest) => Promise<void>;
   accounts: AccountSummary[];
   installedEditorApps: InstalledEditorApp[];
   hasOpencodeDesktopApp: boolean;

@@ -1,6 +1,6 @@
-//! Per-account Dubias checks. Only the compact outcome is persisted.
+//! One batch at a time. Fingerprints run serially, drawings finish independently.
 use super::*;
-use crate::models::{AppSettings, ModelDetectionResult, ModelWarning};
+use crate::models::{AppSettings, ModelDetectionResult, ModelWarning, PelicanPreview, PelicanResult};
 use axum::{
     body::Body,
     http::{HeaderMap, StatusCode},
@@ -10,6 +10,25 @@ use axum::{
 };
 use serde_json::Value;
 use tauri::Emitter;
+
+#[derive(Clone, Copy, PartialEq, serde::Deserialize, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+enum DetectionMode {
+    Fingerprint,
+    Pelican,
+}
+
+#[derive(serde::Deserialize)]
+pub(crate) struct DetectionRequest {
+    ids: Vec<String>,
+    mode: DetectionMode,
+    model: String,
+}
+
+pub(crate) fn preview_path(dir: &Path, id: &str) -> PathBuf {
+    let name = crate::store_lock::digest(id.as_bytes());
+    dir.join("pelicans").join(format!("{name}.html"))
+}
 
 pub(crate) fn schedule(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
@@ -33,7 +52,7 @@ fn due(settings: &AppSettings, id: &str, now: i64) -> bool {
 pub(crate) async fn run(
     app: &AppHandle,
     state: &AppState,
-    manual: Option<String>,
+    manual: Option<DetectionRequest>,
 ) -> Result<(), String> {
     let Ok(_operation) = state.model_detection_lock.try_lock() else {
         return if manual.is_some() {
@@ -42,66 +61,161 @@ pub(crate) async fn run(
             Ok(())
         };
     };
+    let result = run_batch(app, state, manual).await;
+    let _ = app.emit("model-detection-running", Value::Null);
+    result
+}
+
+async fn run_batch(
+    app: &AppHandle,
+    state: &AppState,
+    manual: Option<DetectionRequest>,
+) -> Result<(), String> {
     let automatic = manual.is_none();
-    let ids = match manual {
-        Some(id) => vec![id],
+    let request = match manual {
+        Some(request) => request,
         None => {
             let _guard = state.store_lock.lock().await;
             let settings = load_store(app)?.settings;
             let now = now_unix_seconds();
-            settings
+            let ids = settings
                 .model_detection
                 .account_ids
                 .iter()
                 .filter(|id| due(&settings, id, now))
                 .cloned()
-                .collect()
+                .collect();
+            DetectionRequest {
+                ids,
+                mode: DetectionMode::Fingerprint,
+                model: settings.model_detection.model,
+            }
         }
     };
-    for id in ids {
-        let (account, model) = {
-            let _guard = state.store_lock.lock().await;
-            let store = load_store(app)?;
-            if automatic && !due(&store.settings, &id, now_unix_seconds()) {
-                continue;
-            }
-            let Some(account) = store
-                .accounts
-                .into_iter()
-                .find(|a| a.id == id && matches!(a.source_kind, AccountSourceKind::Chatgpt))
-            else {
-                if automatic {
-                    continue;
-                }
-                return Err("找不到要检测的 ChatGPT 账号".into());
-            };
-            (account, store.settings.model_detection.model)
-        };
-        let _ = app.emit("model-detection-running", &id);
-        let outcome = check_account(app, state, &account, &model, automatic).await;
-        let _ = app.emit("model-detection-running", "");
-        if matches!(outcome, Err("cancelled")) {
-            continue;
+    if request.mode == DetectionMode::Fingerprint {
+        for (index, id) in request.ids.iter().enumerate() {
+            report_progress(app, request.mode, [id], index, request.ids.len());
+            run_account(app, state, id, &request, automatic).await?;
         }
+        return Ok(());
+    }
+
+    // One pending future per selected account. Only a ready response wakes its task.
+    let mut running: HashSet<&str> = request.ids.iter().map(String::as_str).collect();
+    let total = running.len();
+    let mut jobs = stream::FuturesUnordered::new();
+    for &id in &running {
+        let job = run_account(app, state, id, &request, automatic);
+        jobs.push(async move { (id, job.await) });
+    }
+    report_progress(app, request.mode, &running, 0, total);
+    let mut batch_result = Ok(());
+    while let Some((id, result)) = jobs.next().await {
+        // A local save error must not cancel drawings already submitted elsewhere.
+        batch_result = batch_result.and(result);
+        running.remove(id);
+        if !running.is_empty() {
+            report_progress(app, request.mode, &running, total - running.len(), total);
+        }
+    }
+    batch_result
+}
+
+fn report_progress(
+    app: &AppHandle,
+    mode: DetectionMode,
+    running: impl serde::Serialize,
+    completed: usize,
+    total: usize,
+) {
+    let _ = app.emit("model-detection-running", serde_json::json!({
+        "mode": mode, "runningIds": running, "completed": completed, "total": total,
+    }));
+}
+
+async fn run_account(
+    app: &AppHandle,
+    state: &AppState,
+    id: &str,
+    request: &DetectionRequest,
+    automatic: bool,
+) -> Result<(), String> {
+    let mode = request.mode;
+    let model = &request.model;
+    let account = {
         let _guard = state.store_lock.lock().await;
-        let mut store = load_store(app)?;
-        if !store
-            .accounts
-            .iter()
-            .any(|a| a.id == id && a.account_key() == account.account_key())
-            || model != store.settings.model_detection.model
-        {
-            continue;
+        let store = load_store(app)?;
+        if automatic && !due(&store.settings, id, now_unix_seconds()) {
+            return Ok(());
         }
-        let result = classify(&store.settings, &id, outcome, now_unix_seconds());
-        store.settings.model_detection_results.insert(id, result);
-        save_store(app, &store)?;
-        let _ = app.emit(
-            "model-detection-results",
-            &store.settings.model_detection_results,
-        );
+        let Some(account) = store
+            .accounts
+            .into_iter()
+            .find(|a| a.id == id && matches!(a.source_kind, AccountSourceKind::Chatgpt))
+        else {
+            if automatic || request.ids.len() > 1 {
+                return Ok(());
+            }
+            return Err("找不到要检测的 ChatGPT 账号".into());
+        };
+        account
+    };
+    let outcome = check_account(app, state, &account, model, mode, automatic).await;
+    if matches!(outcome, Err("cancelled")) {
+        return Ok(());
+    }
+    let _guard = state.store_lock.lock().await;
+    let mut store = load_store(app)?;
+    if !store
+        .accounts
+        .iter()
+        .any(|a| a.id == id && a.account_key() == account.account_key())
+        || (mode == DetectionMode::Fingerprint && model != &store.settings.model_detection.model)
+    {
+        return Ok(());
+    }
+    let now = now_unix_seconds();
+    match mode {
+        DetectionMode::Fingerprint => {
+            let result = classify(&store.settings, id, outcome, now);
+            store.settings.model_detection_results.insert(id.to_owned(), result);
+            save_store(app, &store)?;
+            let _ = app.emit("model-detection-results", &store.settings.model_detection_results);
+        }
+        DetectionMode::Pelican => {
+            let path = preview_path(&app_paths::app_data_dir(app)?, id);
+            save_drawing(&mut store.settings, &path, id, model, outcome, now);
+            save_store(app, &store)?;
+            let _ = app.emit("pelican-results", &store.settings.pelican_results);
+        }
     }
     Ok(())
+}
+
+fn save_drawing(
+    settings: &mut AppSettings,
+    path: &Path,
+    id: &str,
+    model: &str,
+    outcome: Result<Value, &'static str>,
+    now: i64,
+) {
+    let saved = outcome.and_then(|html| {
+        let html = html.as_str().ok_or("invalid")?;
+        crate::store_lock::atomic_write(path, html.as_bytes()).map_err(|_| "failed")
+    });
+    let preview = if saved.is_ok() {
+        Some(PelicanPreview { model: model.to_owned(), checked_at: now })
+    } else {
+        settings.pelican_results.get(id).and_then(|r| r.preview.clone())
+    };
+    let result = PelicanResult {
+        model: model.to_owned(),
+        checked_at: now,
+        status: saved.err().unwrap_or("drawn").into(),
+        preview,
+    };
+    settings.pelican_results.insert(id.to_owned(), result);
 }
 
 async fn check_account(
@@ -109,6 +223,7 @@ async fn check_account(
     state: &AppState,
     account: &StoredAccount,
     model: &str,
+    mode: DetectionMode,
     automatic: bool,
 ) -> Result<Value, &'static str> {
     if account.auth_refresh_blocked {
@@ -131,7 +246,7 @@ async fn check_account(
     {
         let _guard = state.store_lock.lock().await;
         let mut store = load_store(app).map_err(|_| "failed")?;
-        if store.settings.model_detection.model != model
+        if (mode == DetectionMode::Fingerprint && store.settings.model_detection.model != model)
             || (automatic && !due(&store.settings, &account.id, now_unix_seconds()))
             || !store
                 .accounts
@@ -140,7 +255,12 @@ async fn check_account(
         {
             return Err("cancelled");
         }
-        record_attempt(app, &mut store, &account.id)?;
+        if mode == DetectionMode::Fingerprint {
+            record_attempt(app, &mut store, &account.id)?;
+        }
+    }
+    if mode == DetectionMode::Pelican {
+        return proxy_service::draw_pelican(&auth, model).await.map(Value::String);
     }
     let resources = app.path().resource_dir().map_err(|_| "runtime")?;
     let script = resources.join("detector/node_modules/lmfpd/bin/fpd.js");
@@ -453,6 +573,25 @@ mod tests {
     }
 
     #[test]
+    fn pelican_keeps_last_success_separate_from_fingerprints() {
+        let mut settings: AppSettings = serde_json::from_value(json!({})).unwrap();
+        let dir = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        let path = preview_path(&dir, "../account");
+        assert_eq!(path.parent().unwrap(), dir.join("pelicans"));
+        let html = "<svg>pelican</svg>";
+        save_drawing(&mut settings, &path, "a", "first", Ok(json!(html)), 10);
+        assert_eq!(settings.pelican_results["a"].status, "drawn");
+        save_drawing(&mut settings, &path, "a", "second", Err("timeout"), 20);
+        let saved = &settings.pelican_results["a"];
+        assert_eq!(saved.status, "timeout");
+        assert_eq!(saved.model, "second");
+        assert_eq!(saved.preview.as_ref().unwrap().model, "first");
+        assert_eq!(fs::read_to_string(&path).unwrap(), html);
+        assert!(settings.model_detection_results.is_empty());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn deletion_removes_schedule_and_result() {
         let mut store: AccountsStore = serde_json::from_value(json!({
             "accounts": [{"id":"a","label":"test","accountId":"account",
@@ -465,7 +604,12 @@ mod tests {
             .settings
             .model_detection_results
             .insert("a".into(), result);
+        store.settings.pelican_results.insert("a".into(), serde_json::from_value(json!({
+            "model":"test", "checkedAt":10, "status":"drawn",
+            "preview":{"model":"test", "checkedAt":10}
+        })).unwrap());
         store.delete_account_by_id("a").unwrap();
+        assert!(store.settings.pelican_results.is_empty());
         assert!(store.settings.model_detection.account_ids.is_empty());
         assert!(store.settings.model_detection_results.is_empty());
     }

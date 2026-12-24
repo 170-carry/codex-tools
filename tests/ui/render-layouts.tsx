@@ -54,7 +54,7 @@ const settingsProps = {
   onCheckUpdate: action,
   onOpenExternalUrl: action,
   settings: DEFAULT_SETTINGS,
-  detectingAccountId: "",
+  detectionProgress: null,
   detectAccountModel: async () => {},
   accounts,
   installedEditorApps: [],
