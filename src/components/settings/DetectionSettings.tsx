@@ -1,7 +1,9 @@
+import { useState } from "react";
 import { detectionCopy } from "../../i18n/detectionCopy";
-import type { ModelDetectionSettings } from "../../types/app";
+import type { DetectionMode, ModelDetectionSettings } from "../../types/app";
 import { EditorMultiSelect } from "../EditorMultiSelect";
 import { SwitchField } from "../SwitchField";
+import { PelicanViewer } from "./PelicanViewer";
 import type { SettingsWorkspace } from "./useSettingsWorkspace";
 
 // Models shared by Codex Tools and the bundled Dubias reference bank.
@@ -14,15 +16,27 @@ const models = [
 export function DetectionSettings({ workspace }: { workspace: SettingsWorkspace }) {
   const {
     locale, copy, settings, savingSettings, onUpdateSettings, warmupAccounts,
-    detectingAccountId, detectAccountModel,
+    detectionProgress, detectAccountModel,
   } = workspace;
   const t = detectionCopy[locale];
   const config = settings.modelDetection;
+  const [mode, setMode] = useState<DetectionMode>(detectionProgress?.mode ?? "fingerprint");
+  const [drawingModel, setDrawingModel] = useState(config.model);
+  const [drawingIds, setDrawingIds] = useState<string[]>([]);
+  const [previewId, setPreviewId] = useState<string | null>(null);
+  const pelican = mode === "pelican";
+  const model = pelican ? drawingModel : config.model;
+  const busy = savingSettings || Boolean(detectionProgress);
+  const runningIds = new Set(detectionProgress?.runningIds);
+  const selected = new Set(pelican ? drawingIds : config.accountIds);
+  const accountIds = warmupAccounts.map(({ id }) => id);
+  const batch = accountIds.filter((id) => selected.has(id));
+  const allSelected = batch.length === accountIds.length;
   const update = (patch: Partial<ModelDetectionSettings>) =>
     onUpdateSettings({ modelDetection: { ...config, ...patch } });
-  const fields = [
-    { label: t.model, value: config.model, options: models.map((id) => ({ id, label: id })),
-      change: (model: string) => update({ model }) },
+  const select = (ids: string[]) => pelican ? setDrawingIds(ids) : update({ accountIds: ids });
+  const run = (ids: string[]) => void detectAccountModel({ ids, mode, model });
+  const fingerprintFields = [
     { label: t.interval, value: String(config.intervalHours),
       options: [1, 3, 6, 12, 24, 48, 72, 168].map((n) => ({ id: String(n), label: `${n} ${t.hours}` })),
       change: (hours: string) => update({ intervalHours: Number(hours) }) },
@@ -36,33 +50,65 @@ export function DetectionSettings({ workspace }: { workspace: SettingsWorkspace 
 
   return (
     <div className="settingsGroup">
-      <SwitchField
+      <div className="detectionToolbar">
+        <div className="modeGroup detectionModes" role="group" aria-label={t.title}>
+          {(["fingerprint", "pelican"] as const).map((key) => (
+            <button key={key} type="button" aria-pressed={mode === key}
+              className={mode === key ? "primary" : "ghost"}
+              onClick={() => setMode(key)}>{t[key]}</button>
+          ))}
+        </div>
+        {pelican && <button type="button" className="ghost" onClick={() => setPreviewId("")}>{t.example}</button>}
+      </div>
+      {!pelican && <SwitchField
         checked={config.enabled}
         onChange={(enabled) => update({ enabled })}
         label={t.auto}
         checkedText={copy.settings.accountWarmup.checkedText}
         uncheckedText={copy.settings.accountWarmup.uncheckedText}
         disabled={savingSettings}
-      />
+      />}
       <div className="detectionFields">
-        {fields.map(({ label, value, options, change }) => (
+        <label>
+          <span>{pelican ? t.drawModel : t.model}</span>
+          <EditorMultiSelect options={models.map((id) => ({ id, label: id }))} value={model}
+            ariaLabel={pelican ? t.drawModel : t.model} disabled={busy}
+            onChange={(value) => pelican ? setDrawingModel(value) : update({ model: value })} />
+        </label>
+        {!pelican && fingerprintFields.map(({ label, value, options, change }) => (
           <label key={label}>
             <span>{label}</span>
             <EditorMultiSelect options={options} value={value} ariaLabel={label}
-              onChange={change} disabled={savingSettings || Boolean(detectingAccountId)} />
+              onChange={change} disabled={busy} />
           </label>
         ))}
       </div>
       <div className="detectionHint">
-        <span>{t.hint}</span>
-        <span>{t.rule}</span>
+        <span>{pelican ? t.pelicanHint : t.hint}</span>
+        {!pelican && <span>{t.rule}</span>}
       </div>
+      {accountIds.length > 0 && (
+        <div className="detectionToolbar detectionBatch">
+          <button type="button" className="ghost" disabled={busy}
+            onClick={() => select(allSelected ? [] : accountIds)}>{allSelected ? t.clear : t.all}</button>
+          {detectionProgress && (
+            <span className="detectionOutcome" role="status">
+              {detectionProgress.mode === "pelican"
+                ? `${t.pelican} · ${t.finished} ${detectionProgress.completed}`
+                : `${t.running} ${detectionProgress.completed + 1}`} / {detectionProgress.total}
+            </span>
+          )}
+          <button type="button" className="primary" disabled={busy || !batch.length}
+            onClick={() => run(batch)}>{t.batch} ({batch.length})</button>
+        </div>
+      )}
       <div className="detectionAccounts">
         {!warmupAccounts.length && <span className="settingValueMuted">{t.empty}</span>}
         {warmupAccounts.map((account) => {
           const { id, label } = account;
-          const selected = config.accountIds.includes(id);
-          const running = detectingAccountId === id;
+          const checked = selected.has(id);
+          const running = detectionProgress?.mode === mode && runningIds.has(id);
+          const drawing = pelican ? settings.pelicanResults[id] : null;
           const last = settings.modelDetectionResults[id];
           const result = last?.model === config.model ? last : null;
           const warning = result?.warning;
@@ -70,14 +116,18 @@ export function DetectionSettings({ workspace }: { workspace: SettingsWorkspace 
           return (
             <div key={id} className="detectionAccount">
               <label>
-                <input type="checkbox" checked={selected} disabled={savingSettings}
-                  onChange={() => update({ accountIds: selected
-                    ? config.accountIds.filter((key) => key !== id)
-                    : [...config.accountIds, id] })} />
+                <input type="checkbox" checked={checked} disabled={busy}
+                  onChange={() => select(checked ? batch.filter((key) => key !== id) : [...batch, id])} />
                 <span>{label}</span>
               </label>
               <div className="detectionOutcome" aria-live="polite">
-                {running ? t.running : result ? (
+                {running ? (pelican ? t.drawing : t.running) : pelican ? (
+                  drawing ? <>
+                    <span>{t[drawing.status]}</span>
+                    <span>{drawing.model}</span>
+                    <time>{formatDate(drawing.checkedAt)}</time>
+                  </> : t.never
+                ) : result ? (
                   <>
                     <span className={result.status === "suspected" ? "modelWarningBadge" : ""}>{t[result.status]}</span>
                     {result.candidate && result.probability !== null &&
@@ -87,13 +137,23 @@ export function DetectionSettings({ workspace }: { workspace: SettingsWorkspace 
                   </>
                 ) : t.never}
               </div>
-              <button type="button" className="rowSwitchButton"
-                disabled={savingSettings || Boolean(detectingAccountId)}
-                onClick={() => void detectAccountModel(id)}>{t.now}</button>
+              <div className="detectionActions">
+                {pelican && drawing?.preview && (
+                  <button type="button" className="ghost" onClick={() => setPreviewId(id)}>
+                    {drawing.status === "drawn" && !running ? t.preview : t.previousPreview}
+                  </button>
+                )}
+                <button type="button" className="rowSwitchButton" disabled={busy}
+                  onClick={() => run([id])}>{pelican ? t.draw : t.now}</button>
+              </div>
             </div>
           );
         })}
       </div>
+      {previewId !== null && (
+        <PelicanViewer workspace={workspace} id={previewId} onSelect={setPreviewId}
+          onClose={() => setPreviewId(null)} />
+      )}
     </div>
   );
 }

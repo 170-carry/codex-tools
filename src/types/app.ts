@@ -493,6 +493,28 @@ export type ModelDetectionSettings = {
   accountIds: string[];
 };
 
+export type DetectionMode = "fingerprint" | "pelican";
+
+export type DetectionRequest = {
+  ids: string[];
+  mode: DetectionMode;
+  model: string;
+};
+
+export type DetectionProgress = {
+  runningIds: string[];
+  mode: DetectionMode;
+  completed: number;
+  total: number;
+};
+
+export type PelicanResult = {
+  model: string;
+  checkedAt: number;
+  status: "drawn" | "invalid" | "auth" | "timeout" | "failed";
+  preview: { model: string; checkedAt: number } | null;
+};
+
 export type ModelWarning = {
   checkedAt: number;
   candidate: string;
@@ -511,6 +533,7 @@ export type ModelDetectionResult = {
 export type AppSettings = {
   modelDetection: ModelDetectionSettings;
   modelDetectionResults: Record<string, ModelDetectionResult>;
+  pelicanResults: Record<string, PelicanResult>;
   launchAtStartup: boolean;
   trayUsageDisplayMode: TrayUsageDisplayMode;
   trayUsageTitleShowWindowLabels: boolean;

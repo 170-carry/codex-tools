@@ -41,6 +41,92 @@ pub(crate) async fn send_model_challenge(
     send_account_request(client, auth_json, payload).await
 }
 
+const PELICAN_PROMPT: &str = "创建一个 HTML，内容是 SVG 绘制一个鹈鹕骑自行车的 2D 动画，不需要测试，不要联网。\
+只输出完整的 HTML 源码，不要解释或 Markdown。将全部画面和样式放在一个带 viewBox 的内联 SVG 中，\
+使用 SVG SMIL 或 CSS 实现循环动画，不使用 JavaScript 或外部资源。";
+
+const PELICAN_IDLE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15 * 60);
+
+pub(crate) async fn draw_pelican(auth: &Value, model: &str) -> Result<String, &'static str> {
+    let client = reqwest::Client::new();
+    let response = tokio::time::timeout(
+        PELICAN_IDLE_TIMEOUT,
+        send_model_challenge(&client, auth, model, PELICAN_PROMPT),
+    )
+    .await
+    .map_err(|_| "timeout")?
+    .map_err(|_| "failed")?;
+    if response.status() == StatusCode::UNAUTHORIZED {
+        return Err("auth");
+    }
+    if !response.status().is_success() {
+        return Err("failed");
+    }
+    read_pelican_html(response).await
+}
+
+// Keep the drawing, not a copy of the full SSE transcript for every token.
+async fn read_pelican_html(mut response: reqwest::Response) -> Result<String, &'static str> {
+    let mut decoder = SseDecoder::default();
+    let mut deltas = String::new();
+    let mut items = Vec::new();
+    let mut deadline = tokio::time::Instant::now() + PELICAN_IDLE_TIMEOUT;
+    loop {
+        // Await the existing stream. Heartbeats alone do not extend the idle deadline.
+        let chunk = tokio::time::timeout_at(deadline, response.chunk())
+            .await
+            .map_err(|_| "timeout")?
+            .map_err(|_| "failed")?;
+        let events = match &chunk {
+            Some(bytes) => decoder.push(bytes),
+            None => decoder.finish(),
+        };
+        for event in events {
+            let Ok(mut value) = serde_json::from_str::<Value>(&event.data) else {
+                continue;
+            };
+            if value["type"].as_str().is_some_and(|kind| {
+                kind.ends_with(".delta")
+                    || matches!(kind, "response.output_item.added" | "response.output_item.done")
+            }) {
+                deadline = tokio::time::Instant::now() + PELICAN_IDLE_TIMEOUT;
+            }
+            collect_output_text_delta(&value, &mut deltas);
+            collect_completed_output_item(&value, &mut items);
+            let Some(result) = account_terminal_result(&value) else {
+                continue;
+            };
+            result.map_err(|_| "failed")?;
+            let completed = ensure_completed_response_output_items(value["response"].take(), &items);
+            let completed = ensure_completed_response_output(completed, &deltas);
+            let output = completed["output"].as_array().ok_or("invalid")?;
+            let html: String = output
+                .iter()
+                .filter(|item| item["type"] == "message")
+                .filter_map(|item| item["content"].as_array())
+                .flatten()
+                .filter(|part| part["type"] == "output_text")
+                .filter_map(|part| part["text"].as_str())
+                .collect();
+            return pelican_document(&html);
+        }
+        if chunk.is_none() {
+            return Err("failed");
+        }
+    }
+}
+
+fn pelican_document(html: &str) -> Result<String, &'static str> {
+    let lower = html.to_ascii_lowercase();
+    let start = lower.find("<!doctype html").or_else(|| lower.find("<html")).unwrap_or(0);
+    let end = lower.rfind("</html>").map_or(html.len(), |i| i + "</html>".len());
+    let source = lower.get(start..end).ok_or("invalid")?;
+    if !source.contains("<svg") || !source.contains("</svg>") {
+        return Err("invalid");
+    }
+    Ok(html[start..end].to_owned())
+}
+
 async fn send_account_request(
     client: &reqwest::Client,
     auth_json: &Value,
@@ -122,6 +208,10 @@ async fn read_account_warmup_response_limited(
 
 fn warmup_terminal_result(event: &SseEvent) -> Option<Result<(), String>> {
     let value: Value = serde_json::from_str(&event.data).ok()?;
+    account_terminal_result(&value)
+}
+
+fn account_terminal_result(value: &Value) -> Option<Result<(), String>> {
     let kind = value.get("type").and_then(Value::as_str)?;
     if !matches!(
         kind,
@@ -155,6 +245,30 @@ fn warmup_terminal_result(event: &SseEvent) -> Option<Result<(), String>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    async fn drawing(events: &[Value]) -> Result<String, &'static str> {
+        let body: String = events.iter().map(|v| format!("data: {v}\n\n")).collect();
+        read_pelican_html(tauri::http::Response::new(body).into()).await
+    }
+
+    #[tokio::test]
+    async fn pelican_collects_text_once_and_requires_a_successful_response() {
+        let start = json!({"type":"response.output_text.delta","delta":"```html\n<html><svg>"});
+        let end = json!({"type":"response.output_text.delta","delta":"鹈鹕</svg></html>\n```"});
+        let complete = json!({"type":"response.completed","response":{"status":"completed"}});
+        let failed = json!({"type":"response.failed","response":{"status":"failed"}});
+        let expected = "<html><svg>鹈鹕</svg></html>";
+        assert_eq!(drawing(&[start.clone(), end.clone(), complete.clone()]).await.unwrap(), expected);
+        assert_eq!(drawing(&[start.clone(), end.clone()]).await, Err("failed"));
+        assert_eq!(drawing(&[start.clone(), end.clone(), failed]).await, Err("failed"));
+        assert_eq!(drawing(&[start.clone(), complete.clone()]).await, Err("invalid"));
+
+        let item = json!({"type":"message","content":[{"type":"output_text","text":expected}]});
+        let done = json!({"type":"response.output_item.done","item":item});
+        assert_eq!(drawing(&[done.clone(), complete]).await.unwrap(), expected);
+        let full = json!({"type":"response.done","response":{"status":"completed","output":[item]}});
+        assert_eq!(drawing(&[start, end, done, full]).await.unwrap(), expected);
+    }
+
     #[test]
     fn warmup_requires_complete_structured_terminal_event() {
         let mut decoder = SseDecoder::default();

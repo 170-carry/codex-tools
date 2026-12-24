@@ -81,6 +81,7 @@ impl AccountsStore {
             .account_ids
             .retain(|selected| selected != id);
         self.settings.model_detection_results.remove(id);
+        self.settings.pelican_results.remove(id);
         Ok(removed)
     }
 }
@@ -764,6 +765,7 @@ pub(crate) struct AppSettings {
     pub(crate) account_warmup_attempts: HashMap<String, AccountWarmupAttempt>,
     pub(crate) model_detection: ModelDetectionSettings,
     pub(crate) model_detection_results: HashMap<String, ModelDetectionResult>,
+    pub(crate) pelican_results: HashMap<String, PelicanResult>,
     #[serde(default)]
     pub(crate) codex_analytics_weekly_budget_usd: Option<f64>,
     #[serde(default)]
@@ -814,6 +816,7 @@ impl Default for AppSettings {
             account_warmup_attempts: HashMap::new(),
             model_detection: ModelDetectionSettings::default(),
             model_detection_results: HashMap::new(),
+            pelican_results: HashMap::new(),
             codex_analytics_weekly_budget_usd: None,
             api_proxy_sequential_account_key: None,
             remote_servers: Vec::new(),
@@ -898,6 +901,22 @@ pub(crate) struct ModelDetectionResult {
     pub(crate) probability: Option<f64>,
     // An inconclusive check must not overwrite the last credible warning.
     pub(crate) warning: Option<ModelWarning>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PelicanResult {
+    pub(crate) model: String,
+    pub(crate) checked_at: i64,
+    pub(crate) status: String,
+    pub(crate) preview: Option<PelicanPreview>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PelicanPreview {
+    pub(crate) model: String,
+    pub(crate) checked_at: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

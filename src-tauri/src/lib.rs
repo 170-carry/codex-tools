@@ -828,9 +828,19 @@ async fn use_reset_credit(
 async fn detect_account_model(
     app: AppHandle,
     state: State<'_, AppState>,
-    id: String,
+    request: account_service::detection::DetectionRequest,
 ) -> Result<(), String> {
-    account_service::detection::run(&app, state.inner(), Some(id)).await
+    account_service::detection::run(&app, state.inner(), Some(request)).await
+}
+
+#[tauri::command]
+async fn get_pelican_html(
+    app: AppHandle,
+    id: String,
+) -> Result<String, String> {
+    let dir = app_paths::app_data_dir(&app)?;
+    std::fs::read_to_string(account_service::detection::preview_path(&dir, &id))
+        .map_err(|error| error.to_string())
 }
 
 #[tauri::command]
@@ -3288,6 +3298,7 @@ pub fn run() {
             refresh_all_usage,
             warmup_account,
             detect_account_model,
+            get_pelican_html,
             use_reset_credit,
             get_codex_token_usage,
             get_codex_cost_analytics,

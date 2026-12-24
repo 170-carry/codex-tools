@@ -893,6 +893,9 @@ fn delete_account(
 
     store.delete_account_by_id(&summary.id)?;
     store::save_store_to_path(store_path, &store)?;
+    if let Some(dir) = store_path.parent() {
+        let _ = fs::remove_file(account_service::detection::preview_path(dir, &summary.id));
+    }
     Ok(CliDeleteResult { account: summary })
 }
 

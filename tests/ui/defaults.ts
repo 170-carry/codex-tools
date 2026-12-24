@@ -39,6 +39,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     accountIds: [],
   },
   modelDetectionResults: {},
+  pelicanResults: {},
   autoAccountWarmupEnabled: false,
   autoAccountWarmupScheduleEnabled: false,
   autoAccountWarmupStartMinute: 360,

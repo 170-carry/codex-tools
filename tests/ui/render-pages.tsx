@@ -190,7 +190,7 @@ const settingsProps: SettingsPanelProps = {
   onCheckUpdate: empty,
   onOpenExternalUrl: empty,
   settings: DEFAULT_SETTINGS,
-  detectingAccountId: "",
+  detectionProgress: null,
   detectAccountModel: async () => {},
   accounts,
   installedEditorApps: [],
@@ -202,6 +202,21 @@ const settingsProps: SettingsPanelProps = {
 const settings = render(<SettingsPanel {...settingsProps} />);
 check("Model checks are opt-in and show the three-request cost", !DEFAULT_SETTINGS.modelDetection.enabled &&
   settings.includes("定期检测所选账号") && settings.includes("3 次请求") && settings.includes("立即检测"));
+const pelicanSettings = render(
+  <SettingsPanel {...settingsProps}
+    detectionProgress={{ mode: "pelican", runningIds: [accounts[0].id], completed: 1, total: 2 }}
+    settings={{ ...DEFAULT_SETTINGS, pelicanResults: {
+      [accounts[0].id]: {
+        model: "gpt-6.2-sol", checkedAt: now, status: "timeout",
+        preview: { model: "gpt-6.2-sol", checkedAt: now - 60 },
+      },
+    } }}
+  />,
+);
+check("Pelican checks show progress, prior drawings and the one-request cost",
+  pelicanSettings.includes("鹈鹕测试") && pelicanSettings.includes("已完成 1") &&
+  pelicanSettings.includes("查看上次作品") && pelicanSettings.includes("离线示例") &&
+  pelicanSettings.includes("只请求 1 次") && !pelicanSettings.includes("定期检测所选账号"));
 const warning = { checkedAt: now, candidate: "gpt-6-luna", probability: 0.95 };
 const checkedGrid = render(<ClassicAccountsGrid {...accountProps()} tokenUsage={tokenUsage} tokenUsageError={null}
   detection={DEFAULT_SETTINGS.modelDetection}

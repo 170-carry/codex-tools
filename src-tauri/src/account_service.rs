@@ -438,6 +438,7 @@ pub(crate) async fn delete_account_internal(
     let mut store = load_store(app)?;
     store.delete_account_by_id(id)?;
     save_store(app, &store)?;
+    let _ = fs::remove_file(detection::preview_path(&app_paths::app_data_dir(app)?, id));
     Ok(())
 }
 

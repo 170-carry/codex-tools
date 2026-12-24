@@ -33,6 +33,8 @@ import type {
   CreateApiProxyKeyInput,
   CreateApiAccountInput,
   DeleteCodexSessionResult,
+  DetectionProgress,
+  DetectionRequest,
   ImportAccountsResult,
   InstalledEditorApp,
   Notice,
@@ -114,6 +116,7 @@ const DEFAULT_SETTINGS: AppSettings = {
     accountIds: [],
   },
   modelDetectionResults: {},
+  pelicanResults: {},
   autoAccountWarmupEnabled: false,
   autoAccountWarmupScheduleEnabled: false,
   autoAccountWarmupStartMinute: 360,
@@ -366,7 +369,7 @@ export function useCodexController(
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [savingSettings, setSavingSettings] = useState(false);
-  const [detectingAccountId, setDetectingAccountId] = useState("");
+  const [detectionProgress, setDetectionProgress] = useState<DetectionProgress | null>(null);
   const [installedEditorApps, setInstalledEditorApps] = useState<
     InstalledEditorApp[]
   >([]);
@@ -555,21 +558,25 @@ export function useCodexController(
   }, []);
 
   useEffect(() => {
-    const running = listen<string>("model-detection-running", (event) =>
-      setDetectingAccountId(event.payload),
+    const running = listen<DetectionProgress | null>("model-detection-running", (event) =>
+      setDetectionProgress(event.payload),
     );
     const results = listen<AppSettings["modelDetectionResults"]>("model-detection-results", (event) => {
       settingsRef.current = { ...settingsRef.current, modelDetectionResults: event.payload };
       setSettings((current) => ({ ...current, modelDetectionResults: event.payload }));
     });
+    const pelicans = listen<AppSettings["pelicanResults"]>("pelican-results", (event) => {
+      settingsRef.current = { ...settingsRef.current, pelicanResults: event.payload };
+      setSettings((current) => ({ ...current, pelicanResults: event.payload }));
+    });
     return () => {
-      for (const listener of [running, results]) void listener.then((stop) => stop()).catch(() => {});
+      for (const listener of [running, results, pelicans]) void listener.then((stop) => stop()).catch(() => {});
     };
   }, []);
 
-  const detectAccountModel = async (id: string) => {
+  const detectAccountModel = async (request: DetectionRequest) => {
     try {
-      await projectCommands.current.invoke("detect_account_model", { id });
+      await projectCommands.current.invoke("detect_account_model", { request });
     } catch (error) {
       setNotice({ type: "error", message: localizeError(String(error)) });
     }
@@ -3328,7 +3335,7 @@ export function useCodexController(
     settings,
     settingsLoaded,
     savingSettings,
-    detectingAccountId,
+    detectionProgress,
     detectAccountModel,
     installedEditorApps,
     hasOpencodeDesktopApp,
