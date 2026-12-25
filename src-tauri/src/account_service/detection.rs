@@ -143,14 +143,36 @@ async fn check_account(
         record_attempt(app, &mut store, &account.id)?;
     }
     let resources = app.path().resource_dir().map_err(|_| "runtime")?;
-    let script = resources.join("detector/node_modules/lmfpd/bin/fpd.js");
+    let script = detector_script_path(&resources);
     #[cfg(debug_assertions)]
     let script = if script.is_file() {
         script
     } else {
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("detector/node_modules/lmfpd/bin/fpd.js")
+        detector_script_path(Path::new(env!("CARGO_MANIFEST_DIR")))
     };
     detect(&script, auth, model).await
+}
+
+fn detector_script_path(resources: &Path) -> PathBuf {
+    resources
+        .join("detector")
+        .join("node_modules")
+        .join("lmfpd")
+        .join("bin")
+        .join("fpd.js")
+}
+
+fn detector_command(node: &Path, script: &Path) -> tokio::process::Command {
+    let mut command = tokio::process::Command::from(crate::utils::new_background_command(node));
+    #[cfg(windows)]
+    if matches!(script.components().next(), Some(std::path::Component::Prefix(prefix)) if prefix.kind().is_verbatim())
+    {
+        // Node's default main-entry realpath can fail for Windows verbatim paths.
+        // Skip only that lookup, preserving UNC and long-path semantics.
+        command.arg("--preserve-symlinks-main");
+    }
+    command.arg(script);
+    command
 }
 
 fn record_attempt(
@@ -239,9 +261,8 @@ where
         ),
     );
     let node = crate::utils::find_command_path("node").ok_or("runtime")?;
-    let mut command = tokio::process::Command::from(crate::utils::new_background_command(node));
+    let mut command = detector_command(&node, script);
     command
-        .arg(script)
         .args([
             "--model",
             model,
@@ -470,11 +491,48 @@ mod tests {
         assert!(store.settings.model_detection_results.is_empty());
     }
 
+    #[test]
+    fn detector_command_for_normal_path_passes_script_without_flag() {
+        let script = detector_script_path(Path::new("Codex Tools"));
+        let command = detector_command(Path::new("node"), &script);
+        assert_eq!(
+            command.as_std().get_args().collect::<Vec<_>>(),
+            vec![script.as_os_str()]
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn detector_command_preserves_verbatim_windows_paths() {
+        use std::ffi::OsStr;
+
+        for (resources, expected) in [
+            (
+                r"\\?\C:\Program Files\测试 Codex Tools",
+                r"\\?\C:\Program Files\测试 Codex Tools\detector\node_modules\lmfpd\bin\fpd.js",
+            ),
+            (
+                r"\\?\UNC\server\share\Codex Tools",
+                r"\\?\UNC\server\share\Codex Tools\detector\node_modules\lmfpd\bin\fpd.js",
+            ),
+        ] {
+            let script = detector_script_path(Path::new(resources));
+            assert_eq!(script.as_os_str(), OsStr::new(expected));
+            let command = detector_command(Path::new("node.exe"), &script);
+            assert_eq!(
+                command.as_std().get_args().collect::<Vec<_>>(),
+                vec![OsStr::new("--preserve-symlinks-main"), script.as_os_str()]
+            );
+        }
+    }
+
     #[tokio::test]
     #[ignore = "requires npm run detector:install and Node 22, no upstream traffic"]
     async fn real_lmfpd_with_synthetic_responses() {
-        let script =
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("detector/node_modules/lmfpd/bin/fpd.js");
+        let resources = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .canonicalize()
+            .unwrap();
+        let script = detector_script_path(&resources);
         let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let count = calls.clone();
         let report = with_detector(&script, "gpt-6.2-sol", move |prompt| {
