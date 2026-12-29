@@ -529,6 +529,8 @@
       "checkedText": "オン",
       "uncheckedText": "オフ",
       "description": "選択したアカウントに固定の hello リクエストを送信します。既に有効、上限到達、クールダウン中の場合はスキップします。",
+      "modelLabel": "ウォームアップモデル",
+      "modelDescription": "手動と自動で同じモデルを使用し、推論強度は低（low）に設定されます。",
       "accountsLabel": "対象アカウント",
       "noAccounts": "ChatGPT アカウントがありません",
       "scheduleLabel": "自動ウォームアップの時間帯",

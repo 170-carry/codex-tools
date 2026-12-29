@@ -118,7 +118,7 @@ async fn attempt_account_warmup(
     automatic: bool,
 ) -> Result<AccountWarmupStatus, String> {
     let now = now_unix_seconds();
-    let account = {
+    let (account, model) = {
         let _store_guard = state.store_lock.lock().await;
         let store = load_store(app)?;
         let account = store
@@ -150,7 +150,7 @@ async fn attempt_account_warmup(
                 .clone()
                 .unwrap_or_else(|| AUTH_EXPIRED_NOTICE.to_string()));
         }
-        account
+        (account, store.settings.account_warmup_model)
     };
 
     let account_key = account.account_key();
@@ -191,7 +191,8 @@ async fn attempt_account_warmup(
         Some(&auth_json),
     )
     .await?;
-    let request_result = proxy_service::send_minimal_account_warmup_request(&auth_json).await;
+    let request_result =
+        proxy_service::send_minimal_account_warmup_request(&auth_json, &model).await;
     match request_result {
         Ok(()) => {
             persist_warmup_attempt(app, state, id, now, true, None, Some(&auth_json)).await?;

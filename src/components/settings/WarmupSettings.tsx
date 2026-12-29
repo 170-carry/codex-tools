@@ -1,3 +1,4 @@
+import { WarmupModelField } from "../WarmupModelField";
 import { SwitchField } from "../SwitchField";
 import type { SettingsWorkspace } from "./useSettingsWorkspace";
 
@@ -28,6 +29,11 @@ export function WarmupSettings({
         checkedText={copy.settings.accountWarmup.checkedText}
         uncheckedText={copy.settings.accountWarmup.uncheckedText}
         disabled={savingSettings}
+      />
+      <WarmupModelField
+        value={settings.accountWarmupModel}
+        disabled={savingSettings}
+        onChange={(accountWarmupModel) => onUpdateSettings({ accountWarmupModel })}
       />
       <SwitchField
         checked={settings.autoAccountWarmupScheduleEnabled}

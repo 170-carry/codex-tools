@@ -529,6 +529,8 @@
       "checkedText": "已开启",
       "uncheckedText": "已关闭",
       "description": "仅为选中的账号发送固定 hello 请求；已激活、额度耗尽或冷却中的账号会跳过。",
+      "modelLabel": "预热模型",
+      "modelDescription": "手动和自动预热共用此模型，推理强度为低（low）。",
       "accountsLabel": "自动预热账号",
       "noAccounts": "暂无 ChatGPT 账号",
       "scheduleLabel": "限定自动预热时段",

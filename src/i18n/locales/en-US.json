@@ -529,6 +529,8 @@
       "checkedText": "On",
       "uncheckedText": "Off",
       "description": "Sends a fixed hello request only for selected accounts; active, exhausted, or cooling-down accounts are skipped.",
+      "modelLabel": "Warm-up model",
+      "modelDescription": "Manual and automatic warm-ups use this model with low reasoning effort.",
       "accountsLabel": "Warm-up accounts",
       "noAccounts": "No ChatGPT accounts",
       "scheduleLabel": "Limit automatic warm-up hours",

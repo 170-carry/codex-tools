@@ -93,7 +93,7 @@ export type AccountsGridProps = {
   onExport: (account: AccountSummary) => void;
   onReauthorize: (account: AccountSummary) => void;
   onEditApiAccount: (account: AccountSummary) => void;
-  onWarmup: (account: AccountSummary) => Promise<boolean>;
+  onWarmup: (account: AccountSummary) => void;
   onRename: (account: AccountSummary, label: string) => Promise<boolean>;
   onToggleApiProxy: (
     account: AccountSummary,

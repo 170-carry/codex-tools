@@ -537,6 +537,7 @@ export type AppSettings = {
   accountOrder: string[];
   apiProxySequentialFiveHourLimitPercent: number;
   apiProxyDisabledModels: string[];
+  accountWarmupModel: string;
   autoAccountWarmupEnabled: boolean;
   autoAccountWarmupScheduleEnabled: boolean;
   autoAccountWarmupStartMinute: number;

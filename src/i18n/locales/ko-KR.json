@@ -529,6 +529,8 @@
       "checkedText": "켜짐",
       "uncheckedText": "꺼짐",
       "description": "선택한 계정에 고정된 hello 요청만 보냅니다. 이미 활성화됨, 한도 소진 또는 쿨다운 중인 계정은 건너뜁니다.",
+      "modelLabel": "예열 모델",
+      "modelDescription": "수동 및 자동 예열에 이 모델을 사용하며 추론 강도는 낮음(low)입니다.",
       "accountsLabel": "예열 계정",
       "noAccounts": "ChatGPT 계정 없음",
       "scheduleLabel": "자동 예열 시간 제한",
