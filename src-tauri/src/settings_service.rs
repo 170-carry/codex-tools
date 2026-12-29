@@ -155,6 +155,9 @@ pub(crate) async fn update_app_settings_internal(
                 sanitize_chatgpt_account_ids(detection.account_ids, &store.accounts);
             store.settings.model_detection = detection;
         }
+        if let Some(model) = patch.account_warmup_model {
+            store.settings.account_warmup_model = model;
+        }
         if let Some(value) = patch.auto_account_warmup_enabled {
             store.settings.auto_account_warmup_enabled = value;
         }

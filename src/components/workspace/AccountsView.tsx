@@ -1,3 +1,9 @@
+import { useState } from "react";
+import { useI18n } from "../../i18n/I18nProvider";
+import type { AccountSummary } from "../../types/app";
+import { getUiCopy } from "../accounts/accountCopy";
+import { WarmupModelField } from "../WarmupModelField";
+import { UtilityDialog } from "./UtilityDialog";
 import { PageFrame } from "../ui/PageFrame";
 import type { CodexController } from "../../types/workspace";
 import type { AccountsGridProps } from "../accounts/types";
@@ -11,6 +17,26 @@ export function AccountsView({
 }: {
   c: CodexController;
 }) {
+  const { copy, locale } = useI18n();
+  const [warmup, setWarmup] = useState<{ account: AccountSummary; model: string } | null>(null);
+
+  async function confirmWarmup() {
+    if (!warmup) return;
+    if (warmup.model !== c.settings.accountWarmupModel) {
+      try {
+        await c.updateSettings(
+          { accountWarmupModel: warmup.model },
+          { silent: true, throwOnError: true },
+        );
+      } catch {
+        // updateSettings reports the error. Never send with the previous model.
+        return;
+      }
+    }
+    setWarmup(null);
+    await c.onWarmupAccount(warmup.account);
+  }
+
   const actions: AccountsGridProps = {
     accountOrder: c.settings.accountOrder,
     orderingAccounts: c.savingSettings,
@@ -36,7 +62,7 @@ export function AccountsView({
     onExport: (account) => void c.onExportAccounts(account),
     onReauthorize: (account) => void c.onReauthorizeAccount(account),
     onEditApiAccount: c.apiAccountEditor.open,
-    onWarmup: c.onWarmupAccount,
+    onWarmup: (account) => setWarmup({ account, model: c.settings.accountWarmupModel }),
     onRename: c.onRenameAccountLabel,
     onToggleApiProxy: c.onToggleAccountApiProxy,
     onSwitch: c.onSwitch,
@@ -65,6 +91,31 @@ export function AccountsView({
           />
         }
       />
+      {warmup && (
+        <UtilityDialog
+          title={getUiCopy(locale).warmup}
+          description={warmup.account.label}
+          closeLabel={copy.common.close}
+          onClose={() => setWarmup(null)}
+          dismissible={!c.savingSettings}
+          actions={
+            <>
+              <button type="button" className="ghost" disabled={c.savingSettings} onClick={() => setWarmup(null)}>
+                {copy.accountDeleteDialog.cancel}
+              </button>
+              <button type="button" className="primary" disabled={c.savingSettings || c.authBusy} onClick={confirmWarmup}>
+                {getUiCopy(locale).warmup}
+              </button>
+            </>
+          }
+        >
+          <WarmupModelField
+            value={warmup.model}
+            disabled={c.savingSettings}
+            onChange={(model) => setWarmup({ ...warmup, model })}
+          />
+        </UtilityDialog>
+      )}
     </PageFrame>
   );
 }

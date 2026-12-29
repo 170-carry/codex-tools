@@ -755,6 +755,7 @@ pub(crate) struct AppSettings {
     pub(crate) api_proxy_disabled_models: Vec<String>,
     #[serde(default)]
     pub(crate) auto_account_warmup_enabled: bool,
+    pub(crate) account_warmup_model: String,
     pub(crate) auto_account_warmup_schedule_enabled: bool,
     pub(crate) auto_account_warmup_start_minute: u16,
     pub(crate) auto_account_warmup_end_minute: u16,
@@ -807,6 +808,7 @@ impl Default for AppSettings {
                 default_api_proxy_sequential_five_hour_limit_percent(),
             api_proxy_disabled_models: Vec::new(),
             auto_account_warmup_enabled: false,
+            account_warmup_model: "gpt-6.2-sol".to_string(),
             auto_account_warmup_schedule_enabled: false,
             auto_account_warmup_start_minute: 360,
             auto_account_warmup_end_minute: 1320,
@@ -856,6 +858,7 @@ pub(crate) struct AppSettingsPatch {
     pub(crate) api_proxy_disabled_models: Option<Vec<String>>,
     pub(crate) model_detection: Option<ModelDetectionSettings>,
     pub(crate) auto_account_warmup_enabled: Option<bool>,
+    pub(crate) account_warmup_model: Option<String>,
     pub(crate) auto_account_warmup_schedule_enabled: Option<bool>,
     pub(crate) auto_account_warmup_start_minute: Option<u16>,
     pub(crate) auto_account_warmup_end_minute: Option<u16>,

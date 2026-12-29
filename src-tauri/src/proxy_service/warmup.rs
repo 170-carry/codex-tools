@@ -1,13 +1,13 @@
 //! Bounded, non-retrying single-account requests for warm-up and model checks.
 use super::*;
 
-pub(super) fn minimal_account_warmup_payload() -> Result<Value, String> {
+pub(super) fn minimal_account_warmup_payload(model: &str) -> Result<Value, String> {
     normalize_openai_responses_request(json!({
-        "model": DEFAULT_API_PROXY_MODEL,
+        "model": model,
         "input": "hello",
         "stream": true,
         "store": false,
-        "reasoning": {"effort": "none", "summary": "auto"},
+        "reasoning": {"effort": "low", "summary": "auto"},
         "text": {"verbosity": "low"},
         "service_tier": "default"
     }))
@@ -16,9 +16,12 @@ pub(super) fn minimal_account_warmup_payload() -> Result<Value, String> {
 
 /// Sends the smallest supported real inference request for intentionally
 /// activating an account's short usage window. The fixed prompt contains no
-/// user data, disables storage and reasoning, and never retries by itself.
-pub(crate) async fn send_minimal_account_warmup_request(auth_json: &Value) -> Result<(), String> {
-    let payload = minimal_account_warmup_payload()?;
+/// user data, disables storage, uses low reasoning effort, and never retries by itself.
+pub(crate) async fn send_minimal_account_warmup_request(
+    auth_json: &Value,
+    model: &str,
+) -> Result<(), String> {
+    let payload = minimal_account_warmup_payload(model)?;
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(ACCOUNT_WARMUP_TIMEOUT_SECS))
         .build()

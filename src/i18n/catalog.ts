@@ -551,6 +551,8 @@ export type MessageCatalog = {
       checkedText: string;
       uncheckedText: string;
       description: string;
+      modelLabel: string;
+      modelDescription: string;
       accountsLabel: string;
       noAccounts: string;
       scheduleLabel: string;

@@ -39,6 +39,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     accountIds: [],
   },
   modelDetectionResults: {},
+  accountWarmupModel: "gpt-6.2-sol",
   autoAccountWarmupEnabled: false,
   autoAccountWarmupScheduleEnabled: false,
   autoAccountWarmupStartMinute: 360,

@@ -200,6 +200,18 @@ const settingsProps: SettingsPanelProps = {
   developerContent: <button>Preview update dialog</button>,
 };
 const settings = render(<SettingsPanel {...settingsProps} />);
+const savedWarmup = render(
+  <SettingsPanel
+    {...settingsProps}
+    settings={{ ...DEFAULT_SETTINGS, accountWarmupModel: "gpt-5.6-luna" }}
+  />,
+);
+check(
+  "Warm-up model remains selectable when automatic warm-up is off",
+  settings.includes(MESSAGES["zh-CN"].settings.accountWarmup.modelLabel) &&
+    settings.includes('value="gpt-6.2-sol" selected=""') &&
+    savedWarmup.includes('value="gpt-5.6-luna" selected=""'),
+);
 check("Model checks are opt-in and show the three-request cost", !DEFAULT_SETTINGS.modelDetection.enabled &&
   settings.includes("定期检测所选账号") && settings.includes("3 次请求") && settings.includes("立即检测"));
 const warning = { checkedAt: now, candidate: "gpt-6-luna", probability: 0.95 };

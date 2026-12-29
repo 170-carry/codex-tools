@@ -9408,17 +9408,32 @@ mod tests {
     }
 
     #[test]
+    fn warmup_model_defaults_for_existing_settings_and_survives_restart() {
+        let mut settings: AppSettings = serde_json::from_value(json!({})).unwrap();
+        assert_eq!(settings.account_warmup_model, "gpt-6.2-sol");
+        let payload = minimal_account_warmup_payload(&settings.account_warmup_model).unwrap();
+        assert_eq!(payload["model"], "gpt-6.2-sol");
+        assert_eq!(payload["reasoning"]["effort"], "low");
+
+        settings.account_warmup_model = "gpt-5.6-luna".into();
+        let saved = serde_json::to_value(settings).unwrap();
+        assert_eq!(saved["accountWarmupModel"], "gpt-5.6-luna");
+        let restored: AppSettings = serde_json::from_value(saved).unwrap();
+        assert_eq!(restored.account_warmup_model, "gpt-5.6-luna");
+    }
+
+    #[test]
     fn minimal_account_warmup_uses_fixed_low_cost_payload() {
-        let payload = minimal_account_warmup_payload().expect("warmup payload should normalize");
+        let payload = minimal_account_warmup_payload("gpt-5.6-luna").unwrap();
         assert_eq!(
             payload.get("model").and_then(Value::as_str),
-            Some("gpt-5.6-sol")
+            Some("gpt-5.6-luna")
         );
         assert_eq!(payload.get("store").and_then(Value::as_bool), Some(false));
         assert_eq!(payload.get("stream").and_then(Value::as_bool), Some(true));
         assert_eq!(
             payload.pointer("/reasoning/effort").and_then(Value::as_str),
-            Some("none")
+            Some("low")
         );
         assert_eq!(
             payload.pointer("/text/verbosity").and_then(Value::as_str),
