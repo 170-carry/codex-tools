@@ -9412,7 +9412,7 @@ mod tests {
         let payload = minimal_account_warmup_payload().expect("warmup payload should normalize");
         assert_eq!(
             payload.get("model").and_then(Value::as_str),
-            Some("gpt-5.6-sol")
+            Some("gpt-5.6-luna")
         );
         assert_eq!(payload.get("store").and_then(Value::as_bool), Some(false));
         assert_eq!(payload.get("stream").and_then(Value::as_bool), Some(true));
