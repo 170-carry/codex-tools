@@ -11,6 +11,7 @@ use crate::auth::extract_auth;
 use crate::utils::now_unix_seconds;
 
 pub(crate) const DEFAULT_API_PROXY_MODEL: &str = "gpt-5.6-sol";
+pub(crate) const ACCOUNT_WARMUP_MODEL: &str = "gpt-5.6-luna";
 pub(crate) const DEFAULT_API_PROXY_REASONING_EFFORT: &str = "xhigh";
 pub(crate) const DEFAULT_API_PROXY_SERVICE_TIER: &str = "default";
 

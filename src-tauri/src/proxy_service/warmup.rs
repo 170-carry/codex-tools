@@ -1,9 +1,10 @@
 //! Bounded, non-retrying single-account requests for warm-up and model checks.
 use super::*;
+use crate::models::ACCOUNT_WARMUP_MODEL;
 
 pub(super) fn minimal_account_warmup_payload() -> Result<Value, String> {
     normalize_openai_responses_request(json!({
-        "model": DEFAULT_API_PROXY_MODEL,
+        "model": ACCOUNT_WARMUP_MODEL,
         "input": "hello",
         "stream": true,
         "store": false,
